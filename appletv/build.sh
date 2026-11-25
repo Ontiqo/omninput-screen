@@ -23,7 +23,7 @@ rm -rf "$out"; mkdir -p "$app"
 xcrun --sdk $sdk swiftc -O -target "$swift_target" -sdk "$(xcrun --sdk $sdk --show-sdk-path)" \
   -import-objc-header "$here/OmninputScreen/odp_receiver.h" \
   "$here"/OmninputScreen/*.swift \
-  -L "$odp/target/$rust/release" -lodp_receiver \
+  "$odp/target/$rust/release/libodp_receiver.a" \
   -o "$app/OmninputScreen"
 sed "s/__PLATFORM__/$platform/" "$here/OmninputScreen/Info.plist" > "$app/Info.plist"
 if [ "$kind" = sim ]; then
