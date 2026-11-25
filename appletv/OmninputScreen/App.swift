@@ -26,6 +26,7 @@ final class ScreenController: UIViewController {
     private let howLabel = UILabel()
     private let pinLabel = UILabel()
     private var showing: String?
+    private var sound: Sound?
     private var port = 0
     private var delays: [Int64] = []
     private var reported = Date()
@@ -78,6 +79,7 @@ final class ScreenController: UIViewController {
         let caps: [String: Any] = [
             "decode": [["codec": "h264", "max_w": uhd ? 3840 : 1920, "max_h": uhd ? 2160 : 1080, "max_fps": 60, "hw": true]],
             "display": ["w": Int(size.width), "h": Int(size.height), "refresh": [UIScreen.main.maximumFramesPerSecond]],
+            "audio_channels": 2,
             "keyboard": true, "pointer": false,
             "cinema": ["fairplay"],
         ]
@@ -143,6 +145,14 @@ final class ScreenController: UIViewController {
 
     private func event(_ e: [String: Any], _ data: Data?) {
         guard let t = e["t"] as? String else { return }
+        if t == "audio", let data {
+            let at = e["play_at_us"] as? Int64 ?? 0
+            DispatchQueue.main.async {
+                if self.sound == nil { self.sound = Sound() }
+                self.sound?.push(data, playAtUs: at)
+            }
+            return
+        }
         if t == "frame", let data {
             let showAt = e["show_at_us"] as? Int64 ?? 0
             let captured = e["captured_us"] as? Int64 ?? 0
@@ -184,6 +194,8 @@ final class ScreenController: UIViewController {
             odp_receiver_decoder_failed(receiver)
         case "stopped":
             showing = nil
+            sound?.stop()
+            sound = nil
             frames.async { self.video.flushAndRemoveImage() }
             showWaiting(pin: nil)
         case "renamed":
