@@ -35,6 +35,13 @@ final class ScreenController: UIViewController {
 
     override func viewDidLoad() {
         super.viewDidLoad()
+        // Swipes on the remote's touch surface as arrow keys (clicks come as presses).
+        for (dir, key) in [(UISwipeGestureRecognizer.Direction.up, UInt16(0x52)), (.down, 0x51), (.left, 0x50), (.right, 0x4F)] {
+            let g = UISwipeGestureRecognizer(target: self, action: #selector(swiped(_:)))
+            g.direction = dir
+            g.name = String(key)
+            view.addGestureRecognizer(g)
+        }
         view.backgroundColor = .black
         video.videoGravity = .resizeAspect
         // The layer's clock is this computer's, in microseconds since 1970, so frames show at their time.
@@ -259,6 +266,12 @@ final class ScreenController: UIViewController {
     private func modifiers(_ press: UIPress) -> UInt8 {
         guard let f = press.key?.modifierFlags else { return 0 }
         return (f.contains(.control) ? 1 : 0) | (f.contains(.shift) ? 2 : 0) | (f.contains(.alternate) ? 4 : 0) | (f.contains(.command) ? 8 : 0)
+    }
+
+    @objc private func swiped(_ g: UISwipeGestureRecognizer) {
+        guard showing != nil, let key = g.name.flatMap({ UInt16($0) }) else { return }
+        odp_receiver_key(receiver, key, true, 0)
+        odp_receiver_key(receiver, key, false, 0)
     }
 
     override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
