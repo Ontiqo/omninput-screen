@@ -214,8 +214,14 @@ class MainActivity : Activity(), OdpListener {
 
     /** Cinema: the title plays in the service's own app on this TV (it is signed in there). */
     private fun openTitle(url: String) {
+        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        // No app here opens it (Google TV has no browser): the computer hears why, and the TV shows nothing.
+        if (packageManager.queryIntentActivities(intent, 0).isEmpty()) {
+            Odp.cinemaStatus(handle, 0, false, "unavailable")
+            return
+        }
         try {
-            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            startActivity(intent)
         } catch (e: ActivityNotFoundException) {
             Odp.cinemaStatus(handle, 0, false, "unavailable")
         }
