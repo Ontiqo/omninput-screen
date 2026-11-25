@@ -32,6 +32,10 @@
 	</array>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Computers on this network show their screens on this TV.</string>
+	<key>NSBonjourServices</key>
+	<array>
+		<string>_odp-receiver._tcp</string>
+	</array>
 	<key>CFBundleSupportedPlatforms</key>
 	<array>
 		<string>__PLATFORM__</string>

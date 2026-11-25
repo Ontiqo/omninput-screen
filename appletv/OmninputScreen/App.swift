@@ -95,8 +95,23 @@ final class ScreenController: UIViewController {
         let info = (try? JSONSerialization.jsonObject(with: Data(String(cString: raw).utf8))) as? [String: Any] ?? [:]
         odp_receiver_free_string(raw)
         port = info["port"] as? Int ?? 0
+        fingerprint = info["fingerprint"] as? String ?? ""
         nameLabel.text = info["name"] as? String
+        advertise(info["name"] as? String ?? "Apple TV")
         showWaiting(pin: nil)
+    }
+
+    private var fingerprint = ""
+    private var service: NetService?
+
+    /// Computers on the network find this screen (odp L0: DNS-SD `_odp-receiver._tcp`) for Add a screen.
+    private func advertise(_ name: String) {
+        service?.stop()
+        let s = NetService(domain: "local.", type: "_odp-receiver._tcp.", name: name, port: Int32(port))
+        let txt = ["v": "0.1", "fp": fingerprint, "name": name, "role": "receiver"].mapValues { Data($0.utf8) }
+        s.setTXTRecord(NetService.data(fromTXTRecord: txt))
+        s.publish()
+        service = s
     }
 
     private func showWaiting(pin: String?) {
@@ -165,7 +180,9 @@ final class ScreenController: UIViewController {
             showing = nil
             frames.async { self.video.flushAndRemoveImage() }
             showWaiting(pin: nil)
-        case "renamed": nameLabel.text = e["name"] as? String
+        case "renamed":
+            nameLabel.text = e["name"] as? String
+            advertise(e["name"] as? String ?? "Apple TV")
         case "cinema.open":
             // Cinema: the title plays in the service's own app here, through its link, where the app takes one.
             guard let url = (e["url"] as? String).flatMap(URL.init(string:)) else { return }

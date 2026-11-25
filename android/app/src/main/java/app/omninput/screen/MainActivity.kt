@@ -8,6 +8,8 @@ import android.graphics.Typeface
 import android.media.MediaDrm
 import android.net.ConnectivityManager
 import android.net.Uri
+import android.net.nsd.NsdManager
+import android.net.nsd.NsdServiceInfo
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -78,7 +80,38 @@ class MainActivity : Activity(), OdpListener {
         port = info.getInt("port")
         fingerprint = info.getString("fingerprint")
         nameText.text = info.getString("name")
+        advertise(info.getString("name"))
         showWaiting(null)
+    }
+
+    private var advertised: NsdManager.RegistrationListener? = null
+
+    /** Computers on the network find this screen (odp L0: DNS-SD `_odp-receiver._tcp`) for Add a screen. */
+    private fun advertise(name: String) {
+        val nsd = getSystemService(NsdManager::class.java)
+        advertised?.let { runCatching { nsd.unregisterService(it) } }
+        val info = NsdServiceInfo().apply {
+            serviceName = name
+            serviceType = "_odp-receiver._tcp"
+            port = this@MainActivity.port
+            setAttribute("v", "0.1")
+            setAttribute("fp", fingerprint)
+            setAttribute("name", name)
+            setAttribute("role", "receiver")
+        }
+        val listener = object : NsdManager.RegistrationListener {
+            override fun onServiceRegistered(s: NsdServiceInfo) {}
+            override fun onRegistrationFailed(s: NsdServiceInfo, code: Int) {}
+            override fun onServiceUnregistered(s: NsdServiceInfo) {}
+            override fun onUnregistrationFailed(s: NsdServiceInfo, code: Int) {}
+        }
+        advertised = listener
+        runCatching { nsd.registerService(info, NsdManager.PROTOCOL_DNS_SD, listener) }
+    }
+
+    override fun onDestroy() {
+        advertised?.let { runCatching { getSystemService(NsdManager::class.java).unregisterService(it) } }
+        super.onDestroy()
     }
 
     private fun text(size: Float, bold: Boolean) = TextView(this).apply {
@@ -144,7 +177,10 @@ class MainActivity : Activity(), OdpListener {
                 stopDecoder()
                 showWaiting(null)
             }
-            "renamed" -> nameText.text = e.getString("name")
+            "renamed" -> {
+                nameText.text = e.getString("name")
+                advertise(e.getString("name"))
+            }
             "cinema.open" -> openTitle(e.getString("url"))
             "cinema.close" -> startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT))
         }
