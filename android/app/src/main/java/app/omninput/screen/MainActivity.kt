@@ -70,6 +70,9 @@ class MainActivity : Activity(), OdpListener {
         waiting.addView(pinText)
         root.addView(waiting, FrameLayout.LayoutParams(-1, -1))
         setContentView(root)
+        // Ask the TV for its low-latency (game) mode over HDMI: it skips its own picture processing, which can add
+        // 30-100 ms, so the cast follows the computer closely (Android 11 and later; a TV without it ignores this).
+        if (android.os.Build.VERSION.SDK_INT >= 30) window.setPreferMinimalPostProcessing(true)
 
         val name = Settings.Global.getString(contentResolver, Settings.Global.DEVICE_NAME) ?: android.os.Build.MODEL
         handle = Odp.start(filesDir.absolutePath, name, caps().toString(), true, this)
