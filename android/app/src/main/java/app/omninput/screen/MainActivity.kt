@@ -40,6 +40,7 @@ class MainActivity : Activity(), OdpListener {
     private lateinit var pinText: TextView
     private var surfaceReady = false
     @Volatile private var decoder: Decoder? = null
+    @Volatile private var sound: Sound? = null
     private var showing: String? = null
     private var pending: Pair<Int, Int>? = null
     private var port = 0
@@ -137,6 +138,7 @@ class MainActivity : Activity(), OdpListener {
         return JSONObject()
             .put("decode", JSONArray().put(JSONObject().put("codec", "h264").put("max_w", maxW).put("max_h", maxH).put("max_fps", 60).put("hw", true)))
             .put("display", JSONObject().put("w", dm.widthPixels).put("h", dm.heightPixels).put("refresh", JSONArray().put(refreshRate())))
+            .put("audio_channels", 2)
             .put("keyboard", true)
             .put("pointer", false)
             .put("cinema", cinema)
@@ -166,6 +168,8 @@ class MainActivity : Activity(), OdpListener {
         when (e.getString("t")) {
             // Frames go straight to the decoder (off the main thread).
             "frame" -> decoder?.push(data ?: return, e.getLong("show_at_us"), e.getLong("captured_us"), e.getBoolean("key"))
+            // The cast's sound, when the computer sends it (this screen says it plays two channels).
+            "audio" -> (sound ?: Sound().also { sound = it }).push(data ?: return, e.getLong("play_at_us"))
             else -> main.post { handle(e) }
         }
     }
@@ -184,6 +188,8 @@ class MainActivity : Activity(), OdpListener {
             "stopped" -> {
                 showing = null
                 stopDecoder()
+                sound?.stop()
+                sound = null
                 showWaiting(null)
             }
             "renamed" -> {
