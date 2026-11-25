@@ -73,8 +73,10 @@ final class ScreenController: UIViewController {
     private func start() {
         let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("odp").path
         let size = UIScreen.main.nativeBounds.size
+        // An Apple TV HD (1080p, A8) decodes up to 1080p; the 4K models up to 4K.
+        let uhd = max(size.width, size.height) > 1920
         let caps: [String: Any] = [
-            "decode": [["codec": "h264", "max_w": 3840, "max_h": 2160, "max_fps": 60, "hw": true]],
+            "decode": [["codec": "h264", "max_w": uhd ? 3840 : 1920, "max_h": uhd ? 2160 : 1080, "max_fps": 60, "hw": true]],
             "display": ["w": Int(size.width), "h": Int(size.height), "refresh": [UIScreen.main.maximumFramesPerSecond]],
             "keyboard": true, "pointer": false,
             "cinema": ["fairplay"],
