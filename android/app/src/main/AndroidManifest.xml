@@ -3,6 +3,10 @@
 
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- Back in front when a Cinema title closes or a cast starts while another app is showing (Android lets an app
+         start its screen from the background only with this; on a TV: adb shell appops set app.omninput.screen
+         SYSTEM_ALERT_WINDOW allow). -->
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
 
     <!-- TVs (Android TV, Google TV, Fire TV) and anything else with a screen. -->
     <uses-feature android:name="android.software.leanback" android:required="false" />

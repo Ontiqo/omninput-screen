@@ -168,6 +168,8 @@ class MainActivity : Activity(), OdpListener {
             "pin" -> if (showing == null) showWaiting(e.optString("pin").takeIf { !e.isNull("pin") })
             "paired" -> if (showing == null) showWaiting(null)
             "started" -> {
+                // A cast shows even when another app is in front (a film from Cinema, the home screen).
+                startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT))
                 showing = e.getString("host")
                 waiting.visibility = View.GONE
                 startDecoder(e.getInt("w"), e.getInt("h"))

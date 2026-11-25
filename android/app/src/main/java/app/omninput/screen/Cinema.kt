@@ -38,10 +38,12 @@ class Cinema(private val context: Context, private val status: (positionMs: Long
         }
     }
 
+    /** The title closes on the casting computer: it pauses here, and the cast comes back. */
     fun stop() {
         running = false
         target = null
         main.removeCallbacks(tick)
+        controller().first?.transportControls?.pause()
     }
 
     /** The playing app's session (not this app's), or null; "needs_access" when notification access isn't granted. */
