@@ -30,6 +30,15 @@ import java.util.UUID
 
 /** The screen: says how to cast here while nothing shows, shows a computer's screen while it casts, and sends the
  *  remote's keys back to it. */
+/** The app's one receiver, and the screen its events go to now. */
+object Receiver : OdpListener {
+    var handle = 0L
+    @Volatile var screen: MainActivity? = null
+    override fun onEvent(json: String, data: ByteArray?) {
+        screen?.onEvent(json, data)
+    }
+}
+
 class MainActivity : Activity(), OdpListener {
     private val main = Handler(Looper.getMainLooper())
     private var handle = 0L
@@ -75,7 +84,11 @@ class MainActivity : Activity(), OdpListener {
         if (android.os.Build.VERSION.SDK_INT >= 30) window.setPreferMinimalPostProcessing(true)
 
         val name = Settings.Global.getString(contentResolver, Settings.Global.DEVICE_NAME) ?: android.os.Build.MODEL
-        handle = Odp.start(filesDir.absolutePath, name, caps().toString(), true, this)
+        // One receiver for the app's whole process (it listens as long as the process lives): a screen made again
+        // (after sleep, or reopened) uses it, so the port stays the same and computers find the screen where it was.
+        Receiver.screen = this
+        if (Receiver.handle == 0L) Receiver.handle = Odp.start(filesDir.absolutePath, name, caps().toString(), true, Receiver)
+        handle = Receiver.handle
         if (handle == 0L) {
             if (howText.text.isNullOrEmpty()) howText.text = "Couldn't start listening for computers."
             return
@@ -115,6 +128,7 @@ class MainActivity : Activity(), OdpListener {
 
     override fun onDestroy() {
         advertised?.let { runCatching { getSystemService(NsdManager::class.java).unregisterService(it) } }
+        if (Receiver.screen === this) Receiver.screen = null
         super.onDestroy()
     }
 
