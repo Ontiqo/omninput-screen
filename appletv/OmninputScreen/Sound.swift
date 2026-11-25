@@ -13,19 +13,23 @@ final class Playout {
     private var rate = 0.0
     private var frac = 0.0
     private var prev: (Float, Float) = (0, 0)
+    /// Frames in a row whose error was beyond resyncUs (a single odd reading of the device's position is ignored).
+    private var far = 0
 
     /// One frame (interleaved stereo) due at `atUs` (0: as soon as possible), when the next sample would reach the
     /// speaker at `landsUs`. nil: leave it out (too late). Else silence (samples) to put first, and the samples.
     func frame(_ pcm: [Float], atUs: Int64, landsUs: Int64) -> (silence: Int, samples: [Float])? {
         if atUs == 0 { started = true; return (0, resample(pcm, speed: 1)) }
         let e = landsUs - atUs
-        if !started || abs(e) > Playout.resyncUs {
-            if e > 0 { return nil }
+        far = started && abs(e) > Playout.resyncUs ? far + 1 : 0
+        if !started || far >= 5 {
+            far = 0
+            if e > 0 { started = false; return nil }
             started = true; err = 0; rate = 0; frac = 0
             prev = (pcm[pcm.count - 2], pcm[pcm.count - 1])
             return (Int(-e * 48_000 / 1_000_000), pcm)
         }
-        err += (Double(e) - err) * 0.1
+        err += (Double(max(-Playout.resyncUs, min(e, Playout.resyncUs))) - err) * 0.1
         let s = err / 1e6
         rate = min(max(rate + s * 0.01 / Playout.correctS, -Playout.maxSkew), Playout.maxSkew)
         return (0, resample(pcm, speed: 1 + min(max(rate + s / Playout.correctS, -Playout.maxSkew), Playout.maxSkew)))

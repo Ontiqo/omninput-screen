@@ -23,6 +23,8 @@ class Playout {
     private var frac = 0.0
     private var prevL = 0f
     private var prevR = 0f
+    /** Frames in a row whose error was beyond RESYNC_US (a single odd reading of the device's position is ignored). */
+    private var far = 0
 
     class Out(val silence: Int, val samples: ShortArray)
 
@@ -30,13 +32,15 @@ class Playout {
     fun frame(pcm: ShortArray, atUs: Long, landsUs: Long): Out? {
         if (atUs == 0L) { started = true; return Out(0, resample(pcm, 1.0)) }
         val e = landsUs - atUs
-        if (!started || abs(e) > RESYNC_US) {
-            if (e > 0) return null
+        far = if (started && abs(e) > RESYNC_US) far + 1 else 0
+        if (!started || far >= 5) {
+            far = 0
+            if (e > 0) { started = false; return null }
             started = true; err = 0.0; rate = 0.0; frac = 0.0
             prevL = pcm[pcm.size - 2].toFloat(); prevR = pcm[pcm.size - 1].toFloat()
             return Out((-e * 48_000 / 1_000_000).toInt(), pcm)
         }
-        err += (e - err) * 0.1
+        err += (e.coerceIn(-RESYNC_US, RESYNC_US) - err) * 0.1
         val s = err / 1e6
         rate = (rate + s * 0.01 / CORRECT_S).coerceIn(-MAX_SKEW, MAX_SKEW)
         return Out(0, resample(pcm, 1 + (rate + s / CORRECT_S).coerceIn(-MAX_SKEW, MAX_SKEW)))
