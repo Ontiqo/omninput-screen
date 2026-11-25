@@ -42,7 +42,8 @@ class Decoder(private val surface: Surface, w: Int, h: Int, private val failed: 
 
     private fun feed() {
         while (running) {
-            val f = frames.poll(200, TimeUnit.MILLISECONDS) ?: continue
+            // stop() interrupts this wait.
+            val f = try { frames.poll(200, TimeUnit.MILLISECONDS) } catch (e: InterruptedException) { break } ?: continue
             try {
                 val index = codec.dequeueInputBuffer(100_000)
                 if (index < 0) { failed(); continue }

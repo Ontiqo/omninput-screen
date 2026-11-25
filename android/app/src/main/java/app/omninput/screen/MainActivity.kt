@@ -181,16 +181,26 @@ class MainActivity : Activity(), OdpListener {
                 nameText.text = e.getString("name")
                 advertise(e.getString("name"))
             }
-            "cinema.open" -> openTitle(e.getString("url"))
-            "cinema.close" -> startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT))
+            "cinema.open" -> {
+                openTitle(e.getString("url"))
+                cinema.follow(target(e))
+            }
+            "cinema.control" -> cinema.follow(target(e))
+            "cinema.close" -> {
+                cinema.stop()
+                startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT))
+            }
         }
     }
+
+    private val cinema by lazy { Cinema(this) { pos, playing, error -> Odp.cinemaStatus(handle, pos, playing, error) } }
+
+    private fun target(e: JSONObject) = Cinema.Target(e.getLong("position_ms"), e.optDouble("rate", 1.0), e.getBoolean("playing"), e.getLong("at_us"))
 
     /** Cinema: the title plays in the service's own app on this TV (it is signed in there). */
     private fun openTitle(url: String) {
         try {
             startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-            Odp.cinemaStatus(handle, 0, true, null)
         } catch (e: ActivityNotFoundException) {
             Odp.cinemaStatus(handle, 0, false, "unavailable")
         }

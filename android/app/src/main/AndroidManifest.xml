@@ -26,5 +26,16 @@
                 <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
             </intent-filter>
         </activity>
+        <!-- Cinema follows the service app's playback through its media session; Android grants that with
+             notification access (adb: cmd notification allow_listener app.omninput.screen/.MediaAccess). -->
+        <service
+            android:name=".MediaAccess"
+            android:exported="true"
+            android:label="@string/app_name"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
     </application>
 </manifest>
