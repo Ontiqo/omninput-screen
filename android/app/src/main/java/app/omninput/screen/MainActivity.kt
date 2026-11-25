@@ -74,7 +74,7 @@ class MainActivity : Activity(), OdpListener {
         val name = Settings.Global.getString(contentResolver, Settings.Global.DEVICE_NAME) ?: android.os.Build.MODEL
         handle = Odp.start(filesDir.absolutePath, name, caps().toString(), true, this)
         if (handle == 0L) {
-            howText.text = "Couldn't listen for computers: ports 54330 to 54332 are taken."
+            if (howText.text.isNullOrEmpty()) howText.text = "Couldn't start listening for computers."
             return
         }
         val info = JSONObject(Odp.info(handle))
@@ -178,6 +178,8 @@ class MainActivity : Activity(), OdpListener {
         when (e.getString("t")) {
             "pin" -> if (showing == null) showWaiting(e.optString("pin").takeIf { !e.isNull("pin") })
             "paired" -> if (showing == null) showWaiting(null)
+            // Before it starts, the reason it couldn't.
+            "problem" -> if (handle == 0L) howText.text = "Couldn't start listening for computers: ${e.optString("text")}."
             "started" -> {
                 // A cast shows even when another app is in front (a film from Cinema, the home screen).
                 startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT))

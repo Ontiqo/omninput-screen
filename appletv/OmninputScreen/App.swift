@@ -72,7 +72,11 @@ final class ScreenController: UIViewController {
     }
 
     private func start() {
-        let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("odp").path
+        // tvOS lets apps write only to Caches (which it may clear), so the receiver's files (its key, paired computers,
+        // name) are kept there and copied into the app's settings, which last.
+        let dir = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("odp").path
+        restoreFiles(dir)
+        filesDir = dir
         let size = UIScreen.main.nativeBounds.size
         // An Apple TV HD (1080p, A8) decodes up to 1080p; the 4K models up to 4K.
         let uhd = max(size.width, size.height) > 1920
@@ -93,9 +97,10 @@ final class ScreenController: UIViewController {
             me.event(json, bytes)
         }, ctx)
         guard let receiver, let raw = odp_receiver_info(receiver) else {
-            howLabel.text = "Couldn't listen for computers: ports 54330 to 54332 are taken."
+            howLabel.text = "Couldn't start listening for computers."
             return
         }
+        keepFiles()
         let info = (try? JSONSerialization.jsonObject(with: Data(String(cString: raw).utf8))) as? [String: Any] ?? [:]
         odp_receiver_free_string(raw)
         port = info["port"] as? Int ?? 0
@@ -108,6 +113,23 @@ final class ScreenController: UIViewController {
     }
 
     private var fingerprint = ""
+    private var filesDir = ""
+
+    private func restoreFiles(_ dir: String) {
+        try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
+        let kept = UserDefaults.standard.dictionary(forKey: "odp.files") as? [String: Data] ?? [:]
+        for (name, data) in kept where !FileManager.default.fileExists(atPath: dir + "/" + name) {
+            FileManager.default.createFile(atPath: dir + "/" + name, contents: data)
+        }
+    }
+
+    /// Copies the receiver's files into the app's settings (after it starts, pairs or is renamed).
+    private func keepFiles() {
+        guard !filesDir.isEmpty, let names = try? FileManager.default.contentsOfDirectory(atPath: filesDir) else { return }
+        var kept: [String: Data] = [:]
+        for name in names { kept[name] = FileManager.default.contents(atPath: filesDir + "/" + name) }
+        UserDefaults.standard.set(kept, forKey: "odp.files")
+    }
     private var service: NetService?
 
     /// Computers on the network find this screen (odp L0: DNS-SD `_odp-receiver._tcp`) for Add a screen.
@@ -185,7 +207,12 @@ final class ScreenController: UIViewController {
         case "pin":
             if CommandLine.arguments.contains("-OpenPairing"), let pin = e["pin"] as? String { NSLog("odp pin %@", pin) }
             if showing == nil { showWaiting(pin: e["pin"] as? String) }
-        case "paired": if showing == nil { showWaiting(pin: nil) }
+        case "paired":
+            keepFiles()
+            if showing == nil { showWaiting(pin: nil) }
+        case "problem":
+            // Before it starts, the reason it couldn't.
+            if receiver == nil, let text = e["text"] as? String { howLabel.text = "Couldn't start listening for computers: \(text)." }
         case "started":
             showing = e["host"] as? String
             waiting.isHidden = true
@@ -200,6 +227,7 @@ final class ScreenController: UIViewController {
             showWaiting(pin: nil)
         case "renamed":
             nameLabel.text = e["name"] as? String
+            keepFiles()
             advertise(e["name"] as? String ?? "Apple TV")
         case "cinema.open":
             // Cinema: the title plays in the service's own app here, through its link, where the app takes one.
