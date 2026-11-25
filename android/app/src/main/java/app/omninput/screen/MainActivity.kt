@@ -1,0 +1,201 @@
+package app.omninput.screen
+
+import android.app.Activity
+import android.content.ActivityNotFoundException
+import android.content.Intent
+import android.graphics.Color
+import android.graphics.Typeface
+import android.media.MediaDrm
+import android.net.ConnectivityManager
+import android.net.Uri
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.provider.Settings
+import android.view.Gravity
+import android.view.KeyEvent
+import android.view.SurfaceHolder
+import android.view.SurfaceView
+import android.view.View
+import android.view.WindowManager
+import android.widget.FrameLayout
+import android.widget.LinearLayout
+import android.widget.TextView
+import org.json.JSONArray
+import org.json.JSONObject
+import java.net.Inet4Address
+import java.util.UUID
+
+/** The screen: says how to cast here while nothing shows, shows a computer's screen while it casts, and sends the
+ *  remote's keys back to it. */
+class MainActivity : Activity(), OdpListener {
+    private val main = Handler(Looper.getMainLooper())
+    private var handle = 0L
+    private lateinit var surface: SurfaceView
+    private lateinit var waiting: LinearLayout
+    private lateinit var nameText: TextView
+    private lateinit var howText: TextView
+    private lateinit var pinText: TextView
+    private var surfaceReady = false
+    @Volatile private var decoder: Decoder? = null
+    private var showing: String? = null
+    private var pending: Pair<Int, Int>? = null
+    private var port = 0
+    private var fingerprint = ""
+
+    override fun onCreate(state: Bundle?) {
+        super.onCreate(state)
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        val root = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
+        surface = SurfaceView(this)
+        surface.holder.addCallback(object : SurfaceHolder.Callback {
+            override fun surfaceCreated(h: SurfaceHolder) { surfaceReady = true; pending?.let { startDecoder(it.first, it.second) } }
+            override fun surfaceChanged(h: SurfaceHolder, f: Int, w: Int, hh: Int) {}
+            override fun surfaceDestroyed(h: SurfaceHolder) { surfaceReady = false; stopDecoder() }
+        })
+        root.addView(surface, FrameLayout.LayoutParams(-1, -1))
+        waiting = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setBackgroundColor(Color.rgb(0x1F, 0x2A, 0x44))
+        }
+        nameText = text(44f, true)
+        howText = text(22f, false)
+        pinText = text(72f, true).apply { setPadding(0, 40, 0, 0) }
+        waiting.addView(nameText)
+        waiting.addView(howText)
+        waiting.addView(pinText)
+        root.addView(waiting, FrameLayout.LayoutParams(-1, -1))
+        setContentView(root)
+
+        val name = Settings.Global.getString(contentResolver, Settings.Global.DEVICE_NAME) ?: android.os.Build.MODEL
+        handle = Odp.start(filesDir.absolutePath, name, caps().toString(), true, this)
+        if (handle == 0L) {
+            howText.text = "Couldn't listen for computers: ports 54330 to 54332 are taken."
+            return
+        }
+        val info = JSONObject(Odp.info(handle))
+        port = info.getInt("port")
+        fingerprint = info.getString("fingerprint")
+        nameText.text = info.getString("name")
+        showWaiting(null)
+    }
+
+    private fun text(size: Float, bold: Boolean) = TextView(this).apply {
+        setTextColor(Color.WHITE)
+        textSize = size
+        gravity = Gravity.CENTER
+        if (bold) typeface = Typeface.DEFAULT_BOLD
+    }
+
+    /** What this screen can do, for the host (`hello.caps`). */
+    private fun caps(): JSONObject {
+        val dm = resources.displayMetrics
+        val cinema = JSONArray()
+        val widevine = UUID(-0x121074568629b532L, -0x5c37d8232ae2de13L)
+        if (MediaDrm.isCryptoSchemeSupported(widevine)) cinema.put("widevine")
+        return JSONObject()
+            .put("decode", JSONArray().put(JSONObject().put("codec", "h264").put("max_w", 3840).put("max_h", 2160).put("max_fps", 60).put("hw", true)))
+            .put("display", JSONObject().put("w", dm.widthPixels).put("h", dm.heightPixels).put("refresh", JSONArray().put(refreshRate())))
+            .put("keyboard", true)
+            .put("pointer", false)
+            .put("cinema", cinema)
+    }
+
+    @Suppress("DEPRECATION")
+    private fun refreshRate(): Int = windowManager.defaultDisplay.refreshRate.toInt()
+
+    /** This TV's address on the network, for "Add a screen" on the computer. */
+    private fun address(): String {
+        val cm = getSystemService(ConnectivityManager::class.java)
+        val props = cm.getLinkProperties(cm.activeNetwork) ?: return "?"
+        val ip = props.linkAddresses.map { it.address }.firstOrNull { it is Inet4Address && !it.isLoopbackAddress } ?: return "?"
+        return "${ip.hostAddress}:$port"
+    }
+
+    private fun showWaiting(pin: String?) {
+        waiting.visibility = View.VISIBLE
+        howText.text = "On the computer: Omninput, Screens, Add a screen, at ${address()}.\n" +
+            if (pin == null) "Press OK on the remote to show a PIN." else "Type this PIN there:"
+        pinText.text = pin?.let { "${it.take(3)} ${it.drop(3)}" } ?: ""
+        pinText.visibility = if (pin == null) View.GONE else View.VISIBLE
+    }
+
+    override fun onEvent(json: String, data: ByteArray?) {
+        val e = JSONObject(json)
+        when (e.getString("t")) {
+            // Frames go straight to the decoder (off the main thread).
+            "frame" -> decoder?.push(data ?: return, e.getLong("show_at_us"), e.getLong("captured_us"), e.getBoolean("key"))
+            else -> main.post { handle(e) }
+        }
+    }
+
+    private fun handle(e: JSONObject) {
+        when (e.getString("t")) {
+            "pin" -> if (showing == null) showWaiting(e.optString("pin").takeIf { !e.isNull("pin") })
+            "paired" -> if (showing == null) showWaiting(null)
+            "started" -> {
+                showing = e.getString("host")
+                waiting.visibility = View.GONE
+                startDecoder(e.getInt("w"), e.getInt("h"))
+            }
+            "stopped" -> {
+                showing = null
+                stopDecoder()
+                showWaiting(null)
+            }
+            "renamed" -> nameText.text = e.getString("name")
+            "cinema.open" -> openTitle(e.getString("url"))
+            "cinema.close" -> startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT))
+        }
+    }
+
+    /** Cinema: the title plays in the service's own app on this TV (it is signed in there). */
+    private fun openTitle(url: String) {
+        try {
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            Odp.cinemaStatus(handle, 0, true, null)
+        } catch (e: ActivityNotFoundException) {
+            Odp.cinemaStatus(handle, 0, false, "unavailable")
+        }
+    }
+
+    private fun startDecoder(w: Int, h: Int) {
+        stopDecoder()
+        if (!surfaceReady) { pending = w to h; return }
+        pending = null
+        decoder = try {
+            Decoder(surface.holder.surface, w, h, failed = { Odp.decoderFailed(handle) }, measured = { Odp.latency(handle, it) })
+        } catch (e: Exception) {
+            null
+        }
+        // The decoder starts on a key frame.
+        Odp.decoderFailed(handle)
+    }
+
+    private fun stopDecoder() {
+        decoder?.stop()
+        decoder = null
+    }
+
+    override fun onKeyDown(code: Int, event: KeyEvent): Boolean {
+        if (showing == null) {
+            // OK on the remote opens pairing (a PIN on screen).
+            if (code == KeyEvent.KEYCODE_DPAD_CENTER || code == KeyEvent.KEYCODE_ENTER) {
+                Odp.pairing(handle, true)
+                return true
+            }
+            return super.onKeyDown(code, event)
+        }
+        val usage = Keys.usage(code) ?: return super.onKeyDown(code, event)
+        Odp.key(handle, usage, true, Keys.modifiers(event))
+        return true
+    }
+
+    override fun onKeyUp(code: Int, event: KeyEvent): Boolean {
+        if (showing == null) return super.onKeyUp(code, event)
+        val usage = Keys.usage(code) ?: return super.onKeyUp(code, event)
+        Odp.key(handle, usage, false, Keys.modifiers(event))
+        return true
+    }
+}

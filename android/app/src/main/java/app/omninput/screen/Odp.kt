@@ -1,0 +1,27 @@
+package app.omninput.screen
+
+/** Hears the receiver: [json] says what happened (`t`: listening, pin, paired, started, frame, stopped, renamed,
+ *  cinema.open, cinema.control, cinema.close, problem); [data] is a frame's bytes. Called on the receiver's threads. */
+fun interface OdpListener {
+    fun onEvent(json: String, data: ByteArray?)
+}
+
+/** The ODP receiver (odp-receiver, in Rust): pairing, sessions, the shared clock, frames, input back. */
+object Odp {
+    init {
+        System.loadLibrary("odp_receiver")
+    }
+
+    /** Starts listening; returns the handle for the other calls (0 if every port is taken). */
+    @JvmStatic external fun start(dir: String, name: String, caps: String, kiosk: Boolean, listener: OdpListener): Long
+    @JvmStatic external fun pairing(handle: Long, open: Boolean)
+    /** A key, as a USB HID usage (page 7) with its modifiers. */
+    @JvmStatic external fun key(handle: Long, usage: Int, down: Boolean, modifiers: Int)
+    @JvmStatic external fun pointer(handle: Long, x: Int, y: Int, buttons: Int, wheel: Short)
+    @JvmStatic external fun decoderFailed(handle: Long)
+    @JvmStatic external fun latency(handle: Long, videoUs: Long)
+    @JvmStatic external fun cinemaStatus(handle: Long, positionMs: Long, playing: Boolean, error: String?)
+    @JvmStatic external fun forget(handle: Long, id: String)
+    /** `{port, fingerprint, name, hosts: [{id, name}]}`. */
+    @JvmStatic external fun info(handle: Long): String
+}
