@@ -99,6 +99,8 @@ final class ScreenController: UIViewController {
         nameLabel.text = info["name"] as? String
         advertise(info["name"] as? String ?? "Apple TV")
         showWaiting(pin: nil)
+        // Checks in the simulator (it draws nothing headless): `-OpenPairing` opens pairing at launch and logs the PIN.
+        if CommandLine.arguments.contains("-OpenPairing") { odp_receiver_pairing(receiver, true) }
     }
 
     private var fingerprint = ""
@@ -168,7 +170,9 @@ final class ScreenController: UIViewController {
 
     private func handle(_ t: String, _ e: [String: Any]) {
         switch t {
-        case "pin": if showing == nil { showWaiting(pin: e["pin"] as? String) }
+        case "pin":
+            if CommandLine.arguments.contains("-OpenPairing"), let pin = e["pin"] as? String { NSLog("odp pin %@", pin) }
+            if showing == nil { showWaiting(pin: e["pin"] as? String) }
         case "paired": if showing == nil { showWaiting(pin: nil) }
         case "started":
             showing = e["host"] as? String
