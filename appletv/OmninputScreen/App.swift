@@ -269,12 +269,14 @@ final class ScreenController: UIViewController {
     }
 
     @objc private func swiped(_ g: UISwipeGestureRecognizer) {
+        if CommandLine.arguments.contains("-OpenPairing") { NSLog("odp swipe %@ showing=%@", g.name ?? "", showing ?? "-") }
         guard showing != nil, let key = g.name.flatMap({ UInt16($0) }) else { return }
         odp_receiver_key(receiver, key, true, 0)
         odp_receiver_key(receiver, key, false, 0)
     }
 
     override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
+        if CommandLine.arguments.contains("-OpenPairing") { NSLog("odp press %@ showing=%@", presses.map { "\($0.type.rawValue)" }.joined(separator: ","), showing ?? "-") }
         guard showing != nil else {
             // Nothing showing: the centre button opens pairing; Menu leaves the app as usual.
             if presses.contains(where: { $0.type == .select }) { odp_receiver_pairing(receiver, true); return }
