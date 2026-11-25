@@ -25,6 +25,8 @@ class Playout {
     private var prevR = 0f
     /** Frames in a row whose error was beyond RESYNC_US (a single odd reading of the device's position is ignored). */
     private var far = 0
+    /** An error still being eased out (microseconds; positive: late, so frames are shortened). */
+    private var ease = 0L
 
     class Out(val silence: Int, val samples: ShortArray)
 
@@ -33,9 +35,20 @@ class Playout {
         if (atUs == 0L) { started = true; return Out(0, resample(pcm, 1.0)) }
         val e = landsUs - atUs
         far = if (started && abs(e) > RESYNC_US) far + 1 else 0
-        if (!started || far >= 5) {
+        // Playing: a lasting error is eased out (each frame cross-faded with itself shifted, up to 5 ms a frame),
+        // never a gap or a jump.
+        if (started && far >= 5) { far = 0; ease += e }
+        if (started && ease != 0L) {
+            val step = ease.coerceIn(-5_000L, 5_000L)
+            ease -= step
+            err = 0.0
+            val s = minOf((abs(step) * 48 / 1000).toInt(), pcm.size / 2 - 1)
+            prevL = pcm[pcm.size - 2].toFloat(); prevR = pcm[pcm.size - 1].toFloat()
+            return Out(0, if (step > 0) shorten(pcm, s) else lengthen(pcm, s))
+        }
+        if (!started) {
             far = 0
-            if (e > 0) { started = false; return null }
+            if (e > 0) return null
             started = true; err = 0.0; rate = 0.0; frac = 0.0
             prevL = pcm[pcm.size - 2].toFloat(); prevR = pcm[pcm.size - 1].toFloat()
             return Out((-e * 48_000 / 1_000_000).toInt(), pcm)
@@ -44,6 +57,29 @@ class Playout {
         val s = err / 1e6
         rate = (rate + s * 0.01 / CORRECT_S).coerceIn(-MAX_SKEW, MAX_SKEW)
         return Out(0, resample(pcm, 1 + (rate + s / CORRECT_S).coerceIn(-MAX_SKEW, MAX_SKEW)))
+    }
+
+    private fun shorten(pcm: ShortArray, s: Int): ShortArray {
+        val n = pcm.size / 2; val m = n - s
+        val out = ShortArray(m * 2)
+        for (i in 0 until m) {
+            val w = i.toFloat() / maxOf(m, 1)
+            for (c in 0..1) out[i * 2 + c] = (pcm[i * 2 + c] * (1 - w) + pcm[(i + s) * 2 + c] * w).toInt().toShort()
+        }
+        return out
+    }
+
+    private fun lengthen(pcm: ShortArray, s: Int): ShortArray {
+        val n = pcm.size / 2
+        val out = ShortArray((n + s) * 2)
+        for (i in 0 until n + s) for (c in 0..1) {
+            out[i * 2 + c] = when {
+                i < s -> pcm[i * 2 + c]
+                i < n -> { val w = (i - s).toFloat() / maxOf(n - s, 1); (pcm[i * 2 + c] * (1 - w) + pcm[(i - s) * 2 + c] * w).toInt().toShort() }
+                else -> pcm[(i - s) * 2 + c]
+            }
+        }
+        return out
     }
 
     private fun resample(pcm: ShortArray, speed: Double): ShortArray {

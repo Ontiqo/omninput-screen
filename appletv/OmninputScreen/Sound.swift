@@ -15,6 +15,8 @@ final class Playout {
     private var prev: (Float, Float) = (0, 0)
     /// Frames in a row whose error was beyond resyncUs (a single odd reading of the device's position is ignored).
     private var far = 0
+    /// An error still being eased out (microseconds; positive: late, so frames are shortened).
+    private var ease: Int64 = 0
 
     /// One frame (interleaved stereo) due at `atUs` (0: as soon as possible), when the next sample would reach the
     /// speaker at `landsUs`. nil: leave it out (too late). Else silence (samples) to put first, and the samples.
@@ -22,9 +24,21 @@ final class Playout {
         if atUs == 0 { started = true; return (0, resample(pcm, speed: 1)) }
         let e = landsUs - atUs
         far = started && abs(e) > Playout.resyncUs ? far + 1 : 0
-        if !started || far >= 5 {
+        // Playing: a lasting error is eased out (each frame cross-faded with itself shifted, up to 5 ms a frame),
+        // never a gap or a jump.
+        if started && far >= 5 { far = 0; ease += e }
+        if started && ease != 0 {
+            let step = max(-5_000, min(ease, 5_000))
+            ease -= step
+            err = 0
+            let s = min(Int(abs(step)) * 48 / 1000, pcm.count / 2 - 1)
+            let out = step > 0 ? Playout.shorten(pcm, s) : Playout.lengthen(pcm, s)
+            prev = (pcm[pcm.count - 2], pcm[pcm.count - 1])
+            return (0, out)
+        }
+        if !started {
             far = 0
-            if e > 0 { started = false; return nil }
+            if e > 0 { return nil }
             started = true; err = 0; rate = 0; frac = 0
             prev = (pcm[pcm.count - 2], pcm[pcm.count - 1])
             return (Int(-e * 48_000 / 1_000_000), pcm)
@@ -33,6 +47,33 @@ final class Playout {
         let s = err / 1e6
         rate = min(max(rate + s * 0.01 / Playout.correctS, -Playout.maxSkew), Playout.maxSkew)
         return (0, resample(pcm, speed: 1 + min(max(rate + s / Playout.correctS, -Playout.maxSkew), Playout.maxSkew)))
+    }
+
+    /// The frame `s` samples shorter, fading from itself into itself `s` samples on.
+    static func shorten(_ pcm: [Float], _ s: Int) -> [Float] {
+        let n = pcm.count / 2, m = n - s
+        var out = [Float](repeating: 0, count: m * 2)
+        for i in 0..<m {
+            let w = Float(i) / Float(max(m, 1))
+            for c in 0..<2 { out[i * 2 + c] = pcm[i * 2 + c] * (1 - w) + pcm[(i + s) * 2 + c] * w }
+        }
+        return out
+    }
+
+    /// The frame `s` samples longer, fading from itself into itself `s` samples back.
+    static func lengthen(_ pcm: [Float], _ s: Int) -> [Float] {
+        let n = pcm.count / 2
+        var out = [Float](repeating: 0, count: (n + s) * 2)
+        for i in 0..<(n + s) {
+            for c in 0..<2 {
+                if i < s { out[i * 2 + c] = pcm[i * 2 + c] }
+                else if i < n {
+                    let w = Float(i - s) / Float(max(n - s, 1))
+                    out[i * 2 + c] = pcm[i * 2 + c] * (1 - w) + pcm[(i - s) * 2 + c] * w
+                } else { out[i * 2 + c] = pcm[(i - s) * 2 + c] }
+            }
+        }
+        return out
     }
 
     private func resample(_ pcm: [Float], speed: Double) -> [Float] {
