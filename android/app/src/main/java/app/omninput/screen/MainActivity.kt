@@ -160,12 +160,22 @@ class MainActivity : Activity(), OdpListener {
         }
     }
 
+    /** The picture keeps the cast's shape: the largest w:h box that fits, centred (black bars around it). */
+    private fun fit(w: Int, h: Int) {
+        val root = surface.parent as View
+        val (rw, rh) = root.width to root.height
+        if (rw == 0 || rh == 0 || w <= 0 || h <= 0) return
+        val scale = minOf(rw.toFloat() / w, rh.toFloat() / h)
+        surface.layoutParams = FrameLayout.LayoutParams((w * scale).toInt(), (h * scale).toInt(), Gravity.CENTER)
+    }
+
     private fun startDecoder(w: Int, h: Int) {
         stopDecoder()
+        fit(w, h)
         if (!surfaceReady) { pending = w to h; return }
         pending = null
         decoder = try {
-            Decoder(surface.holder.surface, w, h, failed = { Odp.decoderFailed(handle) }, measured = { Odp.latency(handle, it) })
+            Decoder(surface.holder.surface, w, h, failed = { Odp.decoderFailed(handle) }, measured = { Odp.latency(handle, it) }, sized = { vw, vh -> main.post { fit(vw, vh) } })
         } catch (e: Exception) {
             null
         }

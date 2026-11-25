@@ -7,7 +7,7 @@ import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.TimeUnit
 
 /** H.264 frames to the screen with the device's decoder, each shown at its time on the shared clock. */
-class Decoder(private val surface: Surface, w: Int, h: Int, private val failed: () -> Unit, private val measured: (Long) -> Unit) {
+class Decoder(private val surface: Surface, w: Int, h: Int, private val failed: () -> Unit, private val measured: (Long) -> Unit, private val sized: (Int, Int) -> Unit) {
     private class Frame(val data: ByteArray, val showAtUs: Long, val capturedUs: Long, val key: Boolean)
 
     private val frames = ArrayBlockingQueue<Frame>(30)
@@ -65,6 +65,14 @@ class Decoder(private val surface: Surface, w: Int, h: Int, private val failed: 
         val info = MediaCodec.BufferInfo()
         while (running) {
             val index = try { codec.dequeueOutputBuffer(info, 100_000) } catch (e: Exception) { break }
+            if (index == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
+                // The picture's real size (the visible part, without the encoder's padding).
+                val f = codec.outputFormat
+                val w = if (f.containsKey("crop-right")) f.getInteger("crop-right") - f.getInteger("crop-left") + 1 else f.getInteger(MediaFormat.KEY_WIDTH)
+                val h = if (f.containsKey("crop-bottom")) f.getInteger("crop-bottom") - f.getInteger("crop-top") + 1 else f.getInteger(MediaFormat.KEY_HEIGHT)
+                sized(w, h)
+                continue
+            }
             if (index < 0) continue
             val nowUs = System.currentTimeMillis() * 1000
             val showAt = info.presentationTimeUs
