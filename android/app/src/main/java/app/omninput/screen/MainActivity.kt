@@ -124,11 +124,18 @@ class MainActivity : Activity(), OdpListener {
     /** What this screen can do, for the host (`hello.caps`). */
     private fun caps(): JSONObject {
         val dm = resources.displayMetrics
+        // The largest picture this device's H.264 decoder takes (a 1080p box says so; at most 4K).
+        val decoder = android.media.MediaCodecList(android.media.MediaCodecList.REGULAR_CODECS).codecInfos
+            .filter { !it.isEncoder && it.supportedTypes.any { t -> t.equals("video/avc", true) } }
+            .mapNotNull { runCatching { it.getCapabilitiesForType("video/avc").videoCapabilities }.getOrNull() }
+            .maxByOrNull { it.supportedWidths.upper.toLong() * it.supportedHeights.upper }
+        val maxW = minOf(decoder?.supportedWidths?.upper ?: 1920, 3840)
+        val maxH = minOf(decoder?.supportedHeights?.upper ?: 1080, 2160)
         val cinema = JSONArray()
         val widevine = UUID(-0x121074568629b532L, -0x5c37d8232ae2de13L)
         if (MediaDrm.isCryptoSchemeSupported(widevine)) cinema.put("widevine")
         return JSONObject()
-            .put("decode", JSONArray().put(JSONObject().put("codec", "h264").put("max_w", 3840).put("max_h", 2160).put("max_fps", 60).put("hw", true)))
+            .put("decode", JSONArray().put(JSONObject().put("codec", "h264").put("max_w", maxW).put("max_h", maxH).put("max_fps", 60).put("hw", true)))
             .put("display", JSONObject().put("w", dm.widthPixels).put("h", dm.heightPixels).put("refresh", JSONArray().put(refreshRate())))
             .put("keyboard", true)
             .put("pointer", false)
