@@ -5,6 +5,7 @@ when Omninput (or any ODP host) casts to it, and the remote's keys go back.
 
 - `android/`: Google TV, Android TV and Fire TV (Kotlin, MediaCodec). The protocol is odp's reference receiver
   (Rust), built for Android by `android/build-native.sh`; then `./gradlew assembleDebug`.
-- `appletv/`: Apple TV (to come).
+- `appletv/`: Apple TV (Swift, UIKit, AVSampleBufferDisplayLayer), with the same receiver as a static library (Rust
+  nightly; tvOS is a tier 3 target). On a Mac: `appletv/build.sh sim` or `appletv/build.sh device`.
 
 Licence: Apache License 2.0.

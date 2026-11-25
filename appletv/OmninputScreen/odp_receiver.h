@@ -1,0 +1,23 @@
+// The ODP reference receiver's C interface (odp/receiver/src/ffi.rs).
+#pragma once
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+
+typedef struct OdpReceiver OdpReceiver;
+
+/// `event` is a JSON object (`t` names it); `data`/`len` are a frame's bytes (NULL and 0 otherwise). Valid only
+/// during the call, which comes on the receiver's threads.
+typedef void (*OdpCallback)(void *ctx, const char *event, const uint8_t *data, size_t len);
+
+OdpReceiver *odp_receiver_start(const char *dir, const char *name, const char *caps_json, bool kiosk, OdpCallback callback, void *ctx);
+void odp_receiver_pairing(const OdpReceiver *r, bool open);
+void odp_receiver_key(const OdpReceiver *r, uint16_t usage, bool down, uint8_t modifiers);
+void odp_receiver_pointer(const OdpReceiver *r, uint16_t x, uint16_t y, uint8_t buttons, int16_t wheel);
+void odp_receiver_decoder_failed(const OdpReceiver *r);
+void odp_receiver_latency(const OdpReceiver *r, int64_t video_us);
+void odp_receiver_cinema_status(const OdpReceiver *r, int64_t position_ms, bool playing, const char *error);
+void odp_receiver_forget(const OdpReceiver *r, const char *id);
+/// `{port, fingerprint, name, hosts: [{id, name}]}`; free with odp_receiver_free_string.
+char *odp_receiver_info(const OdpReceiver *r);
+void odp_receiver_free_string(char *s);

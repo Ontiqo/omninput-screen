@@ -1,0 +1,215 @@
+import AVFoundation
+import UIKit
+
+@main
+final class AppDelegate: UIResponder, UIApplicationDelegate {
+    var window: UIWindow?
+
+    func application(_ application: UIApplication, didFinishLaunchingWithOptions options: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
+        window = UIWindow(frame: UIScreen.main.bounds)
+        window?.rootViewController = ScreenController()
+        window?.makeKeyAndVisible()
+        return true
+    }
+}
+
+func nowUs() -> Int64 { Int64(Date().timeIntervalSince1970 * 1_000_000) }
+
+/// The screen: says how to cast here while nothing shows, shows a computer's screen while it casts, and sends the
+/// remote's buttons (and a keyboard's keys) back to it.
+final class ScreenController: UIViewController {
+    private var receiver: OpaquePointer?
+    private let video = AVSampleBufferDisplayLayer()
+    private let h264 = H264()
+    private let waiting = UIStackView()
+    private let nameLabel = UILabel()
+    private let howLabel = UILabel()
+    private let pinLabel = UILabel()
+    private var showing: String?
+    private var port = 0
+    private var delays: [Int64] = []
+    private var reported = Date()
+    /// Frames go to the layer in order, off the main thread.
+    private let frames = DispatchQueue(label: "frames")
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        view.backgroundColor = .black
+        video.videoGravity = .resizeAspect
+        // The layer's clock is this computer's, in microseconds since 1970, so frames show at their time.
+        var timebase: CMTimebase?
+        CMTimebaseCreateWithSourceClock(allocator: nil, sourceClock: CMClockGetHostTimeClock(), timebaseOut: &timebase)
+        if let timebase {
+            CMTimebaseSetTime(timebase, time: CMTime(value: nowUs(), timescale: 1_000_000))
+            CMTimebaseSetRate(timebase, rate: 1)
+            video.controlTimebase = timebase
+        }
+        view.layer.addSublayer(video)
+
+        waiting.axis = .vertical
+        waiting.alignment = .center
+        waiting.spacing = 24
+        waiting.backgroundColor = UIColor(red: 0x1F / 255, green: 0x2A / 255, blue: 0x44 / 255, alpha: 1)
+        for (label, size, bold) in [(nameLabel, 64.0, true), (howLabel, 34.0, false), (pinLabel, 110.0, true)] {
+            label.textColor = .white
+            label.font = bold ? .boldSystemFont(ofSize: size) : .systemFont(ofSize: size)
+            label.textAlignment = .center
+            label.numberOfLines = 0
+            waiting.addArrangedSubview(label)
+        }
+        waiting.isLayoutMarginsRelativeArrangement = true
+        waiting.layoutMargins = UIEdgeInsets(top: 0, left: 120, bottom: 0, right: 120)
+        view.addSubview(waiting)
+        start()
+    }
+
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        video.frame = view.bounds
+        waiting.frame = view.bounds
+        waiting.distribution = .equalCentering
+    }
+
+    private func start() {
+        let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("odp").path
+        let size = UIScreen.main.nativeBounds.size
+        let caps: [String: Any] = [
+            "decode": [["codec": "h264", "max_w": 3840, "max_h": 2160, "max_fps": 60, "hw": true]],
+            "display": ["w": Int(size.width), "h": Int(size.height), "refresh": [UIScreen.main.maximumFramesPerSecond]],
+            "keyboard": true, "pointer": false,
+            "cinema": ["fairplay"],
+        ]
+        let capsJson = String(data: (try? JSONSerialization.data(withJSONObject: caps)) ?? Data(), encoding: .utf8) ?? "{}"
+        let ctx = Unmanaged.passUnretained(self).toOpaque()
+        receiver = odp_receiver_start(dir, UIDevice.current.name, capsJson, true, { ctx, event, data, len in
+            guard let ctx, let event else { return }
+            let me = Unmanaged<ScreenController>.fromOpaque(ctx).takeUnretainedValue()
+            let json = (try? JSONSerialization.jsonObject(with: Data(bytes: event, count: strlen(event)))) as? [String: Any] ?? [:]
+            let bytes = data.map { Data(bytes: $0, count: len) }
+            me.event(json, bytes)
+        }, ctx)
+        guard let receiver, let raw = odp_receiver_info(receiver) else {
+            howLabel.text = "Couldn't listen for computers: ports 54330 to 54332 are taken."
+            return
+        }
+        let info = (try? JSONSerialization.jsonObject(with: Data(String(cString: raw).utf8))) as? [String: Any] ?? [:]
+        odp_receiver_free_string(raw)
+        port = info["port"] as? Int ?? 0
+        nameLabel.text = info["name"] as? String
+        showWaiting(pin: nil)
+    }
+
+    private func showWaiting(pin: String?) {
+        waiting.isHidden = false
+        howLabel.text = "On the computer: Omninput, Screens, Add a screen, at \(address()):\(port).\n"
+            + (pin == nil ? "Press the remote's centre to show a PIN." : "Type this PIN there:")
+        pinLabel.text = pin.map { "\($0.prefix(3)) \($0.dropFirst(3))" } ?? ""
+        pinLabel.isHidden = pin == nil
+    }
+
+    /// This Apple TV's IPv4 address (Ethernet or Wi-Fi).
+    private func address() -> String {
+        var first: UnsafeMutablePointer<ifaddrs>?
+        guard getifaddrs(&first) == 0, let first else { return "?" }
+        defer { freeifaddrs(first) }
+        var found: [String: String] = [:]
+        for p in sequence(first: first, next: { $0.pointee.ifa_next }) {
+            guard let sa = p.pointee.ifa_addr, sa.pointee.sa_family == UInt8(AF_INET) else { continue }
+            var host = [CChar](repeating: 0, count: Int(NI_MAXHOST))
+            getnameinfo(sa, socklen_t(sa.pointee.sa_len), &host, socklen_t(host.count), nil, 0, NI_NUMERICHOST)
+            found[String(cString: p.pointee.ifa_name)] = String(cString: host)
+        }
+        return found["en0"] ?? found["en1"] ?? found.first { $0.key != "lo0" }?.value ?? "?"
+    }
+
+    private func event(_ e: [String: Any], _ data: Data?) {
+        guard let t = e["t"] as? String else { return }
+        if t == "frame", let data {
+            let showAt = e["show_at_us"] as? Int64 ?? 0
+            let captured = e["captured_us"] as? Int64 ?? 0
+            frames.async { self.enqueue(data, showAt: showAt, captured: captured) }
+            return
+        }
+        DispatchQueue.main.async { self.handle(t, e) }
+    }
+
+    private func enqueue(_ au: Data, showAt: Int64, captured: Int64) {
+        if video.status == .failed {
+            video.flush()
+            odp_receiver_decoder_failed(receiver)
+        }
+        guard let sb = h264.sample(au, ptsUs: showAt > 0 ? showAt : nowUs(), immediately: showAt == 0) else { return }
+        video.enqueue(sb)
+        // Every 5 s, the median delay from capture to the display layer (odp sync.latency).
+        if captured > 0 {
+            delays.append(nowUs() - captured)
+            if delays.count > 300 { delays.removeFirst(150) }
+            if Date().timeIntervalSince(reported) >= 5, delays.count >= 10 {
+                odp_receiver_latency(receiver, delays.sorted()[delays.count / 2])
+                reported = Date()
+            }
+        }
+    }
+
+    private func handle(_ t: String, _ e: [String: Any]) {
+        switch t {
+        case "pin": if showing == nil { showWaiting(pin: e["pin"] as? String) }
+        case "paired": if showing == nil { showWaiting(pin: nil) }
+        case "started":
+            showing = e["host"] as? String
+            waiting.isHidden = true
+            frames.async { self.video.flush() }
+            // The first frame decoded is a key frame.
+            odp_receiver_decoder_failed(receiver)
+        case "stopped":
+            showing = nil
+            frames.async { self.video.flushAndRemoveImage() }
+            showWaiting(pin: nil)
+        case "renamed": nameLabel.text = e["name"] as? String
+        case "cinema.open":
+            // Cinema: the title plays in the service's own app here, through its link, where the app takes one.
+            guard let url = (e["url"] as? String).flatMap(URL.init(string:)) else { return }
+            UIApplication.shared.open(url) { ok in
+                odp_receiver_cinema_status(self.receiver, 0, ok, ok ? nil : "unavailable")
+            }
+        default: break
+        }
+    }
+
+    // MARK: - the remote and keyboards
+
+    /// The remote's buttons as keys (HID usages); a keyboard's keys as they are.
+    private func usage(_ press: UIPress) -> UInt16? {
+        if let key = press.key { return UInt16(key.keyCode.rawValue) }
+        switch press.type {
+        case .upArrow: return 0x52
+        case .downArrow: return 0x51
+        case .leftArrow: return 0x50
+        case .rightArrow: return 0x4F
+        case .select: return 0x28
+        case .menu: return 0x29
+        case .playPause: return 0x2C
+        default: return nil
+        }
+    }
+
+    private func modifiers(_ press: UIPress) -> UInt8 {
+        guard let f = press.key?.modifierFlags else { return 0 }
+        return (f.contains(.control) ? 1 : 0) | (f.contains(.shift) ? 2 : 0) | (f.contains(.alternate) ? 4 : 0) | (f.contains(.command) ? 8 : 0)
+    }
+
+    override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
+        guard showing != nil else {
+            // Nothing showing: the centre button opens pairing; Menu leaves the app as usual.
+            if presses.contains(where: { $0.type == .select }) { odp_receiver_pairing(receiver, true); return }
+            super.pressesBegan(presses, with: event)
+            return
+        }
+        for p in presses { if let u = usage(p) { odp_receiver_key(receiver, u, true, modifiers(p)) } }
+    }
+
+    override func pressesEnded(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
+        guard showing != nil else { super.pressesEnded(presses, with: event); return }
+        for p in presses { if let u = usage(p) { odp_receiver_key(receiver, u, false, modifiers(p)) } }
+    }
+}
