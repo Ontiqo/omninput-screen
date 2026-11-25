@@ -63,7 +63,7 @@ class Playout {
     }
 
     companion object {
-        const val RESYNC_US = 40_000L
+        const val RESYNC_US = 15_000L
         const val MAX_SKEW = 0.002
         const val CORRECT_S = 2.0
     }

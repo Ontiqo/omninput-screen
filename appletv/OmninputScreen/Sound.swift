@@ -5,7 +5,7 @@ import AVFoundation
 /// sample it schedules reaches the speaker, and the difference is taken out by playing a touch faster or slower (at
 /// most 0.2%, inaudible), never with gaps. Only a large error (the start, a gap in the network) is fixed at once.
 final class Playout {
-    static let resyncUs: Int64 = 40_000
+    static let resyncUs: Int64 = 15_000
     static let maxSkew = 0.002
     static let correctS = 2.0
     private var started = false
