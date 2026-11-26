@@ -55,7 +55,9 @@ class Playout {
         }
         err += (e.coerceIn(-RESYNC_US, RESYNC_US) - err) * 0.1
         val s = err / 1e6
-        rate = (rate + s * 0.01 / CORRECT_S).coerceIn(-MAX_SKEW, MAX_SKEW)
+        // The lasting part (the clocks' difference) builds up only while the speed isn't at its limit: building up
+        // while it is would carry the correction on past zero (an overshoot of a few milliseconds).
+        if (abs(rate + s / CORRECT_S) < MAX_SKEW) rate = (rate + s * 0.01 / CORRECT_S).coerceIn(-MAX_SKEW, MAX_SKEW)
         return Out(0, resample(pcm, 1 + (rate + s / CORRECT_S).coerceIn(-MAX_SKEW, MAX_SKEW)))
     }
 

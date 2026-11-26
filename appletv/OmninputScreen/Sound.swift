@@ -45,7 +45,10 @@ final class Playout {
         }
         err += (Double(max(-Playout.resyncUs, min(e, Playout.resyncUs))) - err) * 0.1
         let s = err / 1e6
-        rate = min(max(rate + s * 0.01 / Playout.correctS, -Playout.maxSkew), Playout.maxSkew)
+        // The lasting part builds up only while the speed isn't at its limit (it would carry on past zero).
+        if abs(rate + s / Playout.correctS) < Playout.maxSkew {
+            rate = min(max(rate + s * 0.01 / Playout.correctS, -Playout.maxSkew), Playout.maxSkew)
+        }
         return (0, resample(pcm, speed: 1 + min(max(rate + s / Playout.correctS, -Playout.maxSkew), Playout.maxSkew)))
     }
 

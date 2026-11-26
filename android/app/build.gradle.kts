@@ -55,3 +55,8 @@ android {
         jvmTarget = "17"
     }
 }
+
+dependencies {
+    // The playout's tests (src/test): plain JVM, no device.
+    testImplementation("junit:junit:4.13.2")
+}
