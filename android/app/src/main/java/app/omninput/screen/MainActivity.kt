@@ -84,13 +84,20 @@ object Receiver : OdpListener {
 class MainActivity : Activity(), OdpListener {
     private val main = Handler(Looper.getMainLooper())
     private var handle = 0L
-    private lateinit var surface: SurfaceView
+    /** Where the computers showing here go: one tile each, side by side when there are several. */
+    private lateinit var stage: FrameLayout
     private lateinit var waiting: Resting
-    private var surfaceReady = false
-    @Volatile private var decoder: Decoder? = null
     @Volatile private var sound: Sound? = null
-    private var showing: String? = null
-    private var pending: Pair<Int, Int>? = null
+    /** The computers showing here, in the order they started. */
+    private val tiles = ArrayList<Tile>()
+    /** The same by slot, for frames arriving on the receiver's threads. */
+    private val bySlot = java.util.concurrent.ConcurrentHashMap<Int, Tile>()
+    /** The slot the remote controls and whose sound plays. */
+    @Volatile private var focused = 0
+    private val showing get() = tiles.isNotEmpty()
+    /** The PIN on offer (a meeting room's code), and the badge that keeps it in view while computers show. */
+    private var pin: String? = null
+    private lateinit var code: TextView
     private var port = 0
     private var fingerprint = ""
     private var problemShown = false
@@ -129,21 +136,31 @@ class MainActivity : Activity(), OdpListener {
         getSharedPreferences("screen", MODE_PRIVATE).edit().putBoolean("room", on).apply()
         Odp.room(handle, on)
         waiting.room(on)
+        if (::code.isInitialized) showCode()
     }
 
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         val root = FrameLayout(this).apply { setBackgroundColor(Color.BLACK) }
-        surface = SurfaceView(this)
-        surface.holder.addCallback(object : SurfaceHolder.Callback {
-            override fun surfaceCreated(h: SurfaceHolder) { surfaceReady = true; pending?.let { startDecoder(it.first, it.second) } }
-            override fun surfaceChanged(h: SurfaceHolder, f: Int, w: Int, hh: Int) {}
-            override fun surfaceDestroyed(h: SurfaceHolder) { surfaceReady = false; stopDecoder() }
-        })
-        root.addView(surface, FrameLayout.LayoutParams(-1, -1))
+        stage = FrameLayout(this)
+        stage.addOnLayoutChangeListener { _, l, t, r, b, ol, ot, or_, ob -> if (r - l != or_ - ol || b - t != ob - ot) arrange() }
+        root.addView(stage, FrameLayout.LayoutParams(-1, -1))
         waiting = Resting(this)
         root.addView(waiting, FrameLayout.LayoutParams(-1, -1))
+        // A meeting room's code stays in a corner while someone shows their screen, so the next person can join.
+        val d = resources.displayMetrics.density
+        code = TextView(this).apply {
+            setTextColor(Resting.INK)
+            textSize = 18f
+            setPadding((16 * d).toInt(), (10 * d).toInt(), (16 * d).toInt(), (10 * d).toInt())
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(Color.argb(209, 18, 28, 37))
+                cornerRadius = 12 * d
+            }
+            visibility = View.GONE
+        }
+        root.addView(code, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.END).apply { setMargins(0, 0, (24 * d).toInt(), (24 * d).toInt()) })
         setContentView(root)
         // Ask the TV for its low-latency (game) mode over HDMI: it skips its own picture processing, which can add
         // 30-100 ms, so the cast follows the computer closely (Android 11 and later; a TV without it ignores this).
@@ -221,18 +238,23 @@ class MainActivity : Activity(), OdpListener {
     override fun onEvent(json: String, data: ByteArray?) {
         val e = JSONObject(json)
         when (e.getString("t")) {
-            // Frames go straight to the decoder (off the main thread).
-            "frame" -> decoder?.push(data ?: return, e.getLong("show_at_us"), e.getLong("captured_us"), e.getBoolean("key"))
-            // The cast's sound, when the computer sends it (this screen says it plays two channels).
-            "audio" -> (sound ?: Sound().also { sound = it }).push(data ?: return, e.getLong("play_at_us"))
+            // Frames go straight to their tile's decoder (off the main thread).
+            "frame" -> bySlot[e.optInt("slot")]?.decoder?.push(data ?: return, e.getLong("show_at_us"), e.getLong("captured_us"), e.getBoolean("key"))
+            // The cast's sound, when the computer sends it (this screen says it plays two channels): with several
+            // computers showing, the focused one's.
+            "audio" -> if (e.optInt("slot") == focused) (sound ?: Sound().also { sound = it }).push(data ?: return, e.getLong("play_at_us"))
             else -> main.post { handle(e) }
         }
     }
 
     private fun handle(e: JSONObject) {
         when (e.getString("t")) {
-            "pin" -> if (showing == null) showWaiting(e.optString("pin").takeIf { !e.isNull("pin") })
-            "paired" -> if (showing == null) showWaiting(null)
+            "pin" -> {
+                pin = e.optString("pin").takeIf { !e.isNull("pin") }
+                showCode()
+                if (!showing) showWaiting(pin)
+            }
+            "paired" -> if (!showing) showWaiting(null)
             // Before it starts, the reason it couldn't.
             "problem" -> {
                 android.util.Log.w("OmninputScreen", e.optString("text"))
@@ -241,24 +263,39 @@ class MainActivity : Activity(), OdpListener {
             "started" -> {
                 // A cast shows even when another app is in front (a film from Cinema, the home screen).
                 startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT))
-                showing = e.getString("host")
                 waiting.visibility = View.GONE
                 reportOutput()
-                android.util.Log.i("OmninputScreen", "showing ${e.optString("host")} (${e.optInt("w")}x${e.optInt("h")}, part ${e.opt("region")})")
-                showRegion(e.optJSONObject("region"))
-                startDecoder(e.getInt("w"), e.getInt("h"))
+                val slot = e.optInt("slot")
+                android.util.Log.i("OmninputScreen", "showing ${e.optString("host")} in slot $slot (${e.optInt("w")}x${e.optInt("h")}, part ${e.opt("region")})")
+                // A computer starting again keeps its tile; a new one gets the next (and the remote, as the receiver
+                // gives it).
+                val tile = bySlot[slot] ?: Tile(slot).also { t ->
+                    tiles.add(t)
+                    bySlot[slot] = t
+                    stage.addView(t.cell)
+                }
+                setFocus(slot)
+                tile.region = e.optJSONObject("region")?.let { o ->
+                    val f = { k: String -> o.optInt(k).toDouble() / 65535.0 }
+                    doubleArrayOf(f("x"), f("y"), maxOf(f("w"), 0.01), maxOf(f("h"), 0.01))
+                }
+                tile.start(e.getInt("w"), e.getInt("h"))
+                arrange()
+                showCode()
             }
             "stopped" -> {
-                showing = null
-                showRegion(null)
-                stopDecoder()
-                sound?.stop()
-                sound = null
-                showWaiting(null)
+                val tile = bySlot.remove(e.optInt("slot")) ?: return
+                tile.stop()
+                tiles.remove(tile)
+                stage.removeView(tile.cell)
+                if (focused == tile.slot) setFocus(tiles.lastOrNull()?.slot ?: 0)
+                arrange()
+                showCode()
+                if (!showing) showWaiting(pin)
             }
             "renamed" -> {
                 waiting.name(e.getString("name"))
-                if (showing == null) showWaiting(null)
+                if (!showing) showWaiting(null)
                 advertise(e.getString("name"))
             }
             "cinema.open" -> {
@@ -292,93 +329,167 @@ class MainActivity : Activity(), OdpListener {
         }
     }
 
-    /** The picture keeps the cast's shape: the largest w:h box that fits, centred (black bars around it). */
-    /** A screen of a wall: its part of the picture (x, y, w, h as fractions), or null for all of it. */
-    private var region: DoubleArray? = null
-
     /**
-     * Sizes the video: the whole picture fitted to the screen, or a wall's part of it (`region`) enlarged to fill the
-     * screen: the surface made as much larger as the part is smaller and moved so the part is in view (the window
-     * clips the rest).
+     * One computer showing here (a receiver slot): its own surface and decoder in its tile of the screen. The picture
+     * keeps the cast's shape (the largest box that fits, centred), or, on a screen of a wall, its part of the picture
+     * (`region`, fractions x, y, w, h) fills the tile: the surface made as much larger as the part is smaller and moved
+     * so the part is in view (the tile clips the rest).
      */
-    private fun fit(w: Int, h: Int) {
-        val root = surface.parent as View
-        val (rw, rh) = root.width to root.height
-        surface.translationX = 0f
-        surface.translationY = 0f
-        region?.let { (x, y, fw, fh) ->
-            val sw = if (rw > 0) rw else resources.displayMetrics.widthPixels
-            val sh = if (rh > 0) rh else resources.displayMetrics.heightPixels
-            val lp = FrameLayout.LayoutParams((sw / fw).toInt(), (sh / fh).toInt(), Gravity.TOP or Gravity.START)
-            surface.translationX = (-x * lp.width).toFloat()
-            surface.translationY = (-y * lp.height).toFloat()
-            surface.layoutParams = lp
-            return
+    private inner class Tile(val slot: Int) {
+        val cell = FrameLayout(this@MainActivity).apply { clipChildren = true }
+        val surface = SurfaceView(this@MainActivity)
+        /** A thin frame round the tile the remote controls, when there are several. */
+        val frame = View(this@MainActivity)
+        var ready = false
+        @Volatile var decoder: Decoder? = null
+        var region: DoubleArray? = null
+        /** The picture's size (as the cast said, then as decoded). */
+        var size = 0 to 0
+        var wanted = false
+
+        init {
+            surface.holder.addCallback(object : SurfaceHolder.Callback {
+                override fun surfaceCreated(h: SurfaceHolder) { ready = true; if (wanted) start(size.first, size.second) }
+                override fun surfaceChanged(h: SurfaceHolder, f: Int, w: Int, hh: Int) {}
+                override fun surfaceDestroyed(h: SurfaceHolder) { ready = false; decoder?.stop(); decoder = null }
+            })
+            cell.addView(surface, FrameLayout.LayoutParams(-1, -1))
+            cell.addView(frame, FrameLayout.LayoutParams(-1, -1))
         }
-        if (rw == 0 || rh == 0 || w <= 0 || h <= 0) return
-        val scale = minOf(rw.toFloat() / w, rh.toFloat() / h)
-        surface.layoutParams = FrameLayout.LayoutParams((w * scale).toInt(), (h * scale).toInt(), Gravity.CENTER)
+
+        fun start(w: Int, h: Int) {
+            decoder?.stop()
+            decoder = null
+            size = w to h
+            wanted = true
+            fit()
+            if (!ready) return
+            decoder = try {
+                Decoder(surface.holder.surface, w, h, failed = { Odp.decoderFailed(handle, slot) }, measured = { Odp.latency(handle, slot, it) }, sized = { vw, vh -> main.post { size = vw to vh; fit() } })
+            } catch (e: Exception) {
+                null
+            }
+            // The decoder starts on a key frame.
+            Odp.decoderFailed(handle, slot)
+        }
+
+        fun stop() {
+            wanted = false
+            decoder?.stop()
+            decoder = null
+        }
+
+        fun fit() {
+            val lp = cell.layoutParams as? FrameLayout.LayoutParams ?: return
+            val (cw, ch) = lp.width to lp.height
+            val (w, h) = size
+            surface.translationX = 0f
+            surface.translationY = 0f
+            region?.let { (x, y, fw, fh) ->
+                val big = FrameLayout.LayoutParams((cw / fw).toInt(), (ch / fh).toInt(), Gravity.TOP or Gravity.START)
+                surface.translationX = (-x * big.width).toFloat()
+                surface.translationY = (-y * big.height).toFloat()
+                surface.layoutParams = big
+                return
+            }
+            if (cw <= 0 || ch <= 0 || w <= 0 || h <= 0) return
+            val scale = minOf(cw.toFloat() / w, ch.toFloat() / h)
+            surface.layoutParams = FrameLayout.LayoutParams((w * scale).toInt(), (h * scale).toInt(), Gravity.CENTER)
+        }
     }
 
-    /** The part of the picture a wall's screen shows (`region`, each 0..65535), or null for all of it. */
-    private fun showRegion(r: JSONObject?) {
-        region = r?.let { o ->
-            val f = { k: String -> o.optInt(k).toDouble() / 65535.0 }
-            doubleArrayOf(f("x"), f("y"), maxOf(f("w"), 0.01), maxOf(f("h"), 0.01))
+    /** The tiles side by side, as the computers' viewers lay them out: columns first, then rows. */
+    private fun arrange() {
+        val n = tiles.size
+        if (n == 0) return
+        val sw = stage.width.takeIf { it > 0 } ?: resources.displayMetrics.widthPixels
+        val sh = stage.height.takeIf { it > 0 } ?: resources.displayMetrics.heightPixels
+        val cols = Math.ceil(Math.sqrt(n.toDouble())).toInt()
+        val rows = (n + cols - 1) / cols
+        val (cw, ch) = sw / cols to sh / rows
+        tiles.forEachIndexed { i, t ->
+            t.cell.layoutParams = FrameLayout.LayoutParams(cw, ch, Gravity.TOP or Gravity.START).apply {
+                leftMargin = (i % cols) * cw
+                topMargin = (i / cols) * ch
+            }
+            t.frame.background = if (n > 1 && t.slot == focused) {
+                android.graphics.drawable.GradientDrawable().apply { setStroke(maxOf(2, (3 * resources.displayMetrics.density).toInt()), Color.rgb(0x15, 0xC9, 0x8F)) }
+            } else {
+                null
+            }
+            t.fit()
         }
-        fit(0, 0)
     }
 
-    private fun startDecoder(w: Int, h: Int) {
-        stopDecoder()
-        fit(w, h)
-        if (!surfaceReady) { pending = w to h; return }
-        pending = null
-        decoder = try {
-            Decoder(surface.holder.surface, w, h, failed = { Odp.decoderFailed(handle) }, measured = { Odp.latency(handle, it) }, sized = { vw, vh -> main.post { fit(vw, vh) } })
-        } catch (e: Exception) {
-            null
+    /** The remote (and the sound) go to this computer's tile. */
+    private fun setFocus(slot: Int) {
+        if (slot != focused) {
+            sound?.stop()
+            sound = null
         }
-        // The decoder starts on a key frame.
-        Odp.decoderFailed(handle)
+        focused = slot
+        if (slot != 0) Odp.focus(handle, slot)
     }
 
-    private fun stopDecoder() {
-        decoder?.stop()
-        decoder = null
+    /** With several computers showing: hold OK to move the remote to the next one. */
+    private fun focusNext() {
+        if (tiles.size < 2) return
+        val i = tiles.indexOfFirst { it.slot == focused }
+        setFocus(tiles[(i + 1) % tiles.size].slot)
+        arrange()
     }
+
+    /** The room's code in its corner: a meeting room, with a computer showing. */
+    private fun showCode() {
+        val p = pin
+        code.visibility = if (room && showing && p != null) View.VISIBLE else View.GONE
+        if (p != null) code.text = "Room code  ${p.take(3)} ${p.drop(3)}"
+    }
+
+    private fun isOk(code: Int) = code == KeyEvent.KEYCODE_DPAD_CENTER || code == KeyEvent.KEYCODE_ENTER
 
     override fun onKeyDown(code: Int, event: KeyEvent): Boolean {
-        if (showing == null) {
-            // OK on the remote opens pairing (a PIN on screen) when it's let go; held, it makes this screen a meeting
-            // room's, or not.
-            if (code == KeyEvent.KEYCODE_DPAD_CENTER || code == KeyEvent.KEYCODE_ENTER) {
-                if (event.repeatCount == 0) event.startTracking()
-                return true
-            }
-            return super.onKeyDown(code, event)
+        // OK, when nothing shows, opens pairing (a PIN on screen) when it's let go; held, it makes this screen a
+        // meeting room's, or not. With several computers showing, held, it moves the remote to the next one (let go
+        // at once, it goes to the computer as usual).
+        if (isOk(code) && (!showing || tiles.size > 1)) {
+            if (event.repeatCount == 0) event.startTracking()
+            return true
         }
+        if (!showing) return super.onKeyDown(code, event)
         val usage = Keys.usage(code) ?: return super.onKeyDown(code, event)
         Odp.key(handle, usage, true, Keys.modifiers(event))
         return true
     }
 
     override fun onKeyLongPress(code: Int, event: KeyEvent): Boolean {
-        if (showing == null && (code == KeyEvent.KEYCODE_DPAD_CENTER || code == KeyEvent.KEYCODE_ENTER)) {
+        if (isOk(code) && !showing) {
             setRoom(!room)
+            return true
+        }
+        if (isOk(code) && tiles.size > 1) {
+            focusNext()
             return true
         }
         return super.onKeyLongPress(code, event)
     }
 
     override fun onKeyUp(code: Int, event: KeyEvent): Boolean {
-        if (showing == null) {
-            if ((code == KeyEvent.KEYCODE_DPAD_CENTER || code == KeyEvent.KEYCODE_ENTER) && event.isTracking && !event.isCanceled && !event.isLongPress) {
-                Odp.pairing(handle, true)
-                return true
+        if (isOk(code) && (!showing || tiles.size > 1)) {
+            if (event.isTracking && !event.isCanceled && !event.isLongPress) {
+                if (!showing) {
+                    Odp.pairing(handle, true)
+                } else {
+                    val usage = Keys.usage(code)
+                    if (usage != null) {
+                        Odp.key(handle, usage, true, Keys.modifiers(event))
+                        Odp.key(handle, usage, false, Keys.modifiers(event))
+                    }
+                }
             }
-            return super.onKeyUp(code, event)
+            return true
         }
+        if (!showing) return super.onKeyUp(code, event)
         val usage = Keys.usage(code) ?: return super.onKeyUp(code, event)
         Odp.key(handle, usage, false, Keys.modifiers(event))
         return true

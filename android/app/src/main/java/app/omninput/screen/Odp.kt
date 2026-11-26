@@ -22,8 +22,10 @@ object Odp {
     /** A key, as a USB HID usage (page 7) with its modifiers. */
     @JvmStatic external fun key(handle: Long, usage: Int, down: Boolean, modifiers: Int)
     @JvmStatic external fun pointer(handle: Long, x: Int, y: Int, buttons: Int, wheel: Short)
-    @JvmStatic external fun decoderFailed(handle: Long)
-    @JvmStatic external fun latency(handle: Long, videoUs: Long)
+    @JvmStatic external fun decoderFailed(handle: Long, slot: Int)
+    @JvmStatic external fun latency(handle: Long, slot: Int, videoUs: Long)
+    /** Which computer (slot) the remote and keyboard control, when several show here at once. */
+    @JvmStatic external fun focus(handle: Long, slot: Int)
     @JvmStatic external fun cinemaStatus(handle: Long, positionMs: Long, playing: Boolean, error: String?)
     @JvmStatic external fun forget(handle: Long, id: String)
     /** `{port, fingerprint, name, hosts: [{id, name}]}`. */
