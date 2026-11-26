@@ -18,6 +18,10 @@ void odp_receiver_room(const OdpReceiver *r, bool on);
 void odp_receiver_output(const OdpReceiver *r, const char *device, const char *kind, int64_t reported_us);
 void odp_receiver_key(const OdpReceiver *r, uint16_t usage, bool down, uint8_t modifiers);
 void odp_receiver_pointer(const OdpReceiver *r, uint16_t x, uint16_t y, uint8_t buttons, int16_t wheel);
+/// Touch: `count` contacts (ids, positions 0..65535, states 0 down, 1 move, 2 up).
+void odp_receiver_touch(const OdpReceiver *r, size_t count, const uint8_t *ids, const uint16_t *xs, const uint16_t *ys, const uint8_t *states);
+/// A pen (Apple Pencil): position and pressure 0..65535, flags 1 in range, 2 tip, 4 barrel, 8 eraser.
+void odp_receiver_pen(const OdpReceiver *r, uint16_t x, uint16_t y, uint16_t pressure, uint8_t flags);
 /// Each computer showing here has its own slot (events carry `slot`): a split screen, one tile each.
 void odp_receiver_decoder_failed(const OdpReceiver *r, uint32_t slot);
 void odp_receiver_latency(const OdpReceiver *r, uint32_t slot, int64_t video_us);

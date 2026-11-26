@@ -72,6 +72,7 @@ final class ScreenController: UIViewController {
 
     override func viewDidLoad() {
         super.viewDidLoad()
+        #if os(tvOS)
         // Swipes on the remote's touch surface as arrow keys (clicks come as presses).
         for (dir, key) in [(UISwipeGestureRecognizer.Direction.up, UInt16(0x52)), (.down, 0x51), (.left, 0x50), (.right, 0x4F)] {
             let g = UISwipeGestureRecognizer(target: self, action: #selector(swiped(_:)))
@@ -79,6 +80,17 @@ final class ScreenController: UIViewController {
             g.name = String(key)
             view.addGestureRecognizer(g)
         }
+        #else
+        // An iPad or iPhone: a tap opens pairing and touching and holding makes a meeting room's screen, while nothing
+        // shows; while something does, fingers and the Pencil go to the computer (touches below).
+        let tap = UITapGestureRecognizer(target: self, action: #selector(tapped(_:)))
+        tap.cancelsTouchesInView = false
+        view.addGestureRecognizer(tap)
+        let hold = UILongPressGestureRecognizer(target: self, action: #selector(held(_:)))
+        hold.cancelsTouchesInView = false
+        view.addGestureRecognizer(hold)
+        view.isMultipleTouchEnabled = true
+        #endif
         view.backgroundColor = .black
         // The layers' clock is this computer's, in microseconds since 1970, so frames show at their time.
         CMTimebaseCreateWithSourceClock(allocator: nil, sourceClock: CMClockGetHostTimeClock(), timebaseOut: &timebase)
@@ -353,6 +365,71 @@ final class ScreenController: UIViewController {
         default: break
         }
     }
+
+    #if os(iOS)
+    override var prefersStatusBarHidden: Bool { true }
+    override var prefersHomeIndicatorAutoHidden: Bool { true }
+
+    @objc private func tapped(_ g: UITapGestureRecognizer) {
+        if !showing { odp_receiver_pairing(receiver, true) }
+    }
+
+    @objc private func held(_ g: UILongPressGestureRecognizer) {
+        if !showing && g.state == .began { setRoom(!room) }
+    }
+
+    /// Fingers' ids for the screen (small numbers, kept while each finger is down).
+    private var fingers: [ObjectIdentifier: UInt8] = [:]
+
+    /// Where the focused computer's picture is in the view (its shape fitted into its tile), for touch positions.
+    private func pictureRect(_ t: Tile) -> CGRect {
+        var r = t.video.frame
+        if let f = t.h264.format {
+            let d = CMVideoFormatDescriptionGetDimensions(f)
+            if d.width > 0, d.height > 0, t.region == nil { r = AVMakeRect(aspectRatio: CGSize(width: Int(d.width), height: Int(d.height)), insideRect: t.video.frame) }
+        }
+        return r.offsetBy(dx: t.view.frame.minX, dy: t.view.frame.minY)
+    }
+
+    private func touches(_ touches: Set<UITouch>, _ event: UIEvent?, ending: Bool, began: Bool) {
+        guard showing else { return }
+        // A finger on another computer's tile gives it the keyboard and the touch.
+        if began, tiles.count > 1, let p = touches.first?.location(in: view), let t = tiles.first(where: { $0.view.frame.contains(p) }), t.slot != focused {
+            setFocus(t.slot)
+            arrange()
+        }
+        guard let tile = bySlot[focused] else { return }
+        let r = pictureRect(tile)
+        let norm = { (v: CGFloat, at: CGFloat, n: CGFloat) -> UInt16 in UInt16(max(0, min(1, (v - at) / max(n, 1))) * 65535) }
+        // The Pencil: as a pen, with its pressure.
+        if let pencil = touches.first(where: { $0.type == .pencil }) {
+            let p = pencil.location(in: view)
+            let flags: UInt8 = ending ? 1 : 3
+            let pressure = ending ? 0 : UInt16(min(1, pencil.force / max(pencil.maximumPossibleForce, 1)) * 65535)
+            odp_receiver_pen(receiver, norm(p.x, r.minX, r.width), norm(p.y, r.minY, r.height), pressure, flags)
+            return
+        }
+        // Every finger on the screen now, with the ones that just went down or up.
+        var all = event?.allTouches?.filter { $0.type != .pencil } ?? touches
+        all.formUnion(touches)
+        var ids: [UInt8] = [], xs: [UInt16] = [], ys: [UInt16] = [], states: [UInt8] = []
+        for t in all {
+            let key = ObjectIdentifier(t)
+            let id = fingers[key] ?? (0...254).map(UInt8.init).first { n in !fingers.values.contains(n) } ?? 0
+            fingers[key] = id
+            let p = t.location(in: view)
+            let state: UInt8 = t.phase == .began ? 0 : (t.phase == .ended || t.phase == .cancelled) ? 2 : 1
+            ids.append(id); xs.append(norm(p.x, r.minX, r.width)); ys.append(norm(p.y, r.minY, r.height)); states.append(state)
+            if state == 2 { fingers[key] = nil }
+        }
+        odp_receiver_touch(receiver, ids.count, ids, xs, ys, states)
+    }
+
+    override func touchesBegan(_ t: Set<UITouch>, with e: UIEvent?) { touches(t, e, ending: false, began: true) }
+    override func touchesMoved(_ t: Set<UITouch>, with e: UIEvent?) { touches(t, e, ending: false, began: false) }
+    override func touchesEnded(_ t: Set<UITouch>, with e: UIEvent?) { touches(t, e, ending: true, began: false) }
+    override func touchesCancelled(_ t: Set<UITouch>, with e: UIEvent?) { touches(t, e, ending: true, began: false) }
+    #endif
 
     // MARK: - the remote and keyboards
 

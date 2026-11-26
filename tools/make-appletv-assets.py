@@ -1,6 +1,7 @@
 """Draws the Apple TV app's icon and top-shelf images (appletv/OmninputScreen/Assets.xcassets) from the Omninput mark:
 a layered icon (the night background with its glows behind, the white mark in front: tvOS moves them apart for
-depth), and the top-shelf banners with the mark and the name.
+depth), and the top-shelf banners with the mark and the name; and the iPad and iPhone icon (AssetsIOS.xcassets: one
+1024 image, the same two layers flattened).
 
 python tools/make-appletv-assets.py <path to omninput-mark-1.svg>
 """
@@ -106,6 +107,12 @@ def main() -> None:
         {"size": "2320x720", "idiom": "tv", "filename": "Top Shelf Image Wide.imageset", "role": "top-shelf-image-wide"},
         {"size": "1920x720", "idiom": "tv", "filename": "Top Shelf Image.imageset", "role": "top-shelf-image"},
     ]})
+    # iPad and iPhone: one opaque 1024 icon (the system rounds its corners).
+    ios = OUT.parent / "AssetsIOS.xcassets"
+    contents(ios, {})
+    icon = Image.alpha_composite(background(1024, 1024), front(svg, 1024, 1024))
+    name = save(icon, ios / "AppIcon.appiconset", "icon-1024.png", True)
+    contents(ios / "AppIcon.appiconset", {"images": [{"idiom": "universal", "platform": "ios", "size": "1024x1024", "filename": name}]})
     print(OUT)
 
 

@@ -88,10 +88,19 @@ final class Resting: UIView {
             pin.isHidden = false
         } else {
             let n = screenName.isEmpty ? "this screen" : screenName
+            #if os(iOS)
+            stepTwoText = "Choose **\(n)**. Tap the screen here if it asks for a PIN."
+            #else
             stepTwoText = "Choose **\(n)**. Press the remote's centre here if it asks for a PIN."
+            #endif
             pin.isHidden = true
         }
-        let hold = isRoom ? "Hold the remote's centre to stop being a meeting room" : "Hold the remote's centre to make this a meeting room's screen"
+        #if os(iOS)
+        let press = "Touch and hold the screen"
+        #else
+        let press = "Hold the remote's centre"
+        #endif
+        let hold = isRoom ? "\(press) to stop being a meeting room" : "\(press) to make this a meeting room's screen"
         footerText = address.isEmpty ? hold : "Not listed? Add it by address: **\(address)** · \(hold)"
         setNeedsLayout()
     }
