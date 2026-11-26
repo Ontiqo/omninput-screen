@@ -26,6 +26,9 @@ xcrun --sdk $sdk swiftc -O -target "$swift_target" -sdk "$(xcrun --sdk $sdk --sh
   "$odp/target/$rust/release/libodp_receiver.a" \
   -o "$app/OmninputScreen"
 sed "s/__PLATFORM__/$platform/" "$here/OmninputScreen/Info.plist" > "$app/Info.plist"
+# The icon and top-shelf images (tools/make-appletv-assets.py), compiled and named in Info.plist.
+xcrun actool "$here/OmninputScreen/Assets.xcassets" --compile "$app" --platform $sdk --minimum-deployment-target 17.0   --app-icon "App Icon & Top Shelf Image" --target-device tv --output-partial-info-plist "$out/assets.plist" >/dev/null
+/usr/libexec/PlistBuddy -c "Merge $out/assets.plist" "$app/Info.plist" >/dev/null
 if [ "$kind" = sim ]; then
   codesign -s - -f "$app"
 else
