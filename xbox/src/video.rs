@@ -278,6 +278,28 @@ impl Video {
     }
 }
 
+/// Media Foundation's AV1 decoder (Windows' AV1 Video Extension; on the graphics hardware where it decodes AV1:
+/// Xbox Series, recent PCs). Found by its formats: it has no fixed class id.
+fn av1_decoder() -> Option<IMFTransform> {
+    unsafe {
+        let input = MFT_REGISTER_TYPE_INFO { guidMajorType: MFMediaType_Video, guidSubtype: MFVideoFormat_AV1 };
+        let output = MFT_REGISTER_TYPE_INFO { guidMajorType: MFMediaType_Video, guidSubtype: MFVideoFormat_NV12 };
+        let mut list: *mut Option<IMFActivate> = std::ptr::null_mut();
+        let mut count = 0u32;
+        MFTEnumEx(MFT_CATEGORY_VIDEO_DECODER, MFT_ENUM_FLAG_SYNCMFT | MFT_ENUM_FLAG_LOCALMFT | MFT_ENUM_FLAG_SORTANDFILTER, Some(&input), Some(&output), &mut list, &mut count).ok()?;
+        let found: Vec<IMFActivate> = (0..count as usize).filter_map(|i| (*list.add(i)).take()).collect();
+        if !list.is_null() {
+            windows::Win32::System::Com::CoTaskMemFree(Some(list as *const _));
+        }
+        found.iter().find_map(|a| a.ActivateObject::<IMFTransform>().ok())
+    }
+}
+
+/// Whether this device decodes AV1 (offered to computers only then).
+pub fn decodes_av1() -> bool {
+    av1_decoder().is_some()
+}
+
 /// Whether this device decodes HEVC (Xbox One S, One X and Series do; others may lack the decoder).
 pub fn decodes_hevc() -> bool {
     unsafe { windows::Win32::System::Com::CoCreateInstance::<_, IMFTransform>(&CLSID_MSH265DecoderMFT, None, windows::Win32::System::Com::CLSCTX_INPROC_SERVER).is_ok() }
@@ -292,8 +314,11 @@ struct Decoder {
 impl Decoder {
     fn new(codec: &str, manager: &IMFDXGIDeviceManager) -> R<Decoder> {
         unsafe {
-            let (clsid, subtype) = if codec == "hevc" { (CLSID_MSH265DecoderMFT, MFVideoFormat_HEVC) } else { (CLSID_MSH264DecoderMFT, MFVideoFormat_H264) };
-            let mft: IMFTransform = windows::Win32::System::Com::CoCreateInstance(&clsid, None, windows::Win32::System::Com::CLSCTX_INPROC_SERVER).map_err(e("decoder"))?;
+            let (mft, subtype): (IMFTransform, _) = match codec {
+                "av1" => (av1_decoder().ok_or("no AV1 decoder here")?, MFVideoFormat_AV1),
+                "hevc" => (windows::Win32::System::Com::CoCreateInstance(&CLSID_MSH265DecoderMFT, None, windows::Win32::System::Com::CLSCTX_INPROC_SERVER).map_err(e("decoder"))?, MFVideoFormat_HEVC),
+                _ => (windows::Win32::System::Com::CoCreateInstance(&CLSID_MSH264DecoderMFT, None, windows::Win32::System::Com::CLSCTX_INPROC_SERVER).map_err(e("decoder"))?, MFVideoFormat_H264),
+            };
             if let Ok(attrs) = mft.GetAttributes() {
                 let _ = attrs.SetUINT32(&MF_LOW_LATENCY, 1);
             }
@@ -301,6 +326,11 @@ impl Decoder {
             let input = MFCreateMediaType().map_err(e("media type"))?;
             input.SetGUID(&MF_MT_MAJOR_TYPE, &MFMediaType_Video).map_err(e("media type"))?;
             input.SetGUID(&MF_MT_SUBTYPE, &subtype).map_err(e("media type"))?;
+            // A size to start from (the stream's own follows as a stream change): AV1's decoder offers no output
+            // type without one.
+            if codec == "av1" {
+                let _ = input.SetUINT64(&MF_MT_FRAME_SIZE, (1920u64 << 32) | 1080);
+            }
             mft.SetInputType(0, &input, 0).map_err(e("decoder input"))?;
             let mut d = Decoder { mft, frame: 0 };
             d.pick_output()?;

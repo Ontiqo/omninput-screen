@@ -99,6 +99,9 @@ impl App {
         if video::decodes_hevc() {
             decode.push(odp::control::Decode { codec: "hevc".into(), max_w: 3840, max_h: 2160, max_fps: 60, hw: true });
         }
+        if video::decodes_av1() {
+            decode.push(odp::control::Decode { codec: "av1".into(), max_w: 3840, max_h: 2160, max_fps: 60, hw: true });
+        }
         let caps = odp::control::Caps {
             decode,
             display: Some(odp::control::Display { w: video.size.0, h: video.size.1, refresh: vec![60], ..Default::default() }),
