@@ -27,7 +27,8 @@ class Resting(context: Context) : FrameLayout(context) {
     private val k = resources.displayMetrics.widthPixels / 1280f
     private val name = text(84f, bold = true).apply { letterSpacing = -0.02f }
     private val stepTwo = text(22f)
-    private val pin = text(64f, bold = true, color = GREEN).apply { letterSpacing = 0.08f; visibility = GONE }
+    // The PIN on one line, as large as the card takes.
+    private val pin = text(52f, bold = true, color = GREEN).apply { letterSpacing = 0.04f; isSingleLine = true; visibility = GONE }
     private val footer = text(18f, color = MUTED)
     private val problem = text(22f, color = Color.rgb(0xFF, 0xB4, 0xA8)).apply { visibility = GONE }
     private var screenName = ""

@@ -141,7 +141,9 @@ final class Resting: UIView {
             return s
         }()
         for n in numbers { n.font = font(34, .bold) }
-        pin.font = font(64, .bold)
+        pin.font = font(52, .bold)
+        pin.numberOfLines = 1
+        pin.adjustsFontSizeToFitWidth = true
         let numberH = 44 * k
         let oneH = stepOne.sizeThatFits(CGSize(width: inner, height: .greatestFiniteMagnitude)).height
         let twoH = stepTwo.sizeThatFits(CGSize(width: inner, height: .greatestFiniteMagnitude)).height + (pin.isHidden ? 0 : 84 * k)
