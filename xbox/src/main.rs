@@ -29,6 +29,8 @@ struct App {
     /// The computer showing now (its slot), and whether the decoder needs a key frame.
     showing: Option<u32>,
     drawn_rest: Option<Instant>,
+    /// When this app last opened pairing by itself.
+    opened: Option<Instant>,
     /// The DNS-SD registration (kept while the app runs).
     _announced: Option<windows::Networking::Sockets::StreamSocketListener>,
 }
@@ -132,7 +134,7 @@ impl App {
         if std::env::args().any(|a| a == "--pair") {
             receiver.pairing(true);
         }
-        Ok(App { receiver, events, video, sound, pad: pad::Pad::default(), name, pin: None, address, problem: None, showing: None, drawn_rest: None, _announced: announced })
+        Ok(App { receiver, events, video, sound, pad: pad::Pad::default(), name, pin: None, address, problem: None, showing: None, drawn_rest: None, opened: None, _announced: announced })
     }
 
     /// One turn: what the receiver said, the controller, and the picture. Returns quickly.
@@ -188,6 +190,11 @@ impl App {
             } else if usage == 0x28 && down {
                 self.receiver.pairing(true);
             }
+        }
+        // Nothing paired yet (first use): a PIN shows by itself, a new one when it runs out (no need to press A first).
+        if self.showing.is_none() && self.pin.is_none() && self.receiver.hosts().is_empty() && self.opened.is_none_or(|t| t.elapsed() > Duration::from_secs(10)) {
+            self.receiver.pairing(true);
+            self.opened = Some(Instant::now());
         }
         // At rest: the resting screen, redrawn when it changes and every few seconds.
         if self.showing.is_none() && self.drawn_rest.is_none_or(|t| t.elapsed() > Duration::from_secs(5)) {
