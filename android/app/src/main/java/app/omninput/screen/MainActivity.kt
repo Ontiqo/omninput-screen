@@ -227,6 +227,8 @@ class MainActivity : Activity(), OdpListener {
             .put("audio_channels", 2)
             .put("keyboard", true)
             .put("pointer", false)
+            // Game controllers go as controllers to a computer that takes them (ODP 1.1), else as keys.
+            .put("controllers", 4)
             .put("cinema", cinema)
     }
 
@@ -528,6 +530,7 @@ class MainActivity : Activity(), OdpListener {
 
     /** A stylus hovering over the screen. */
     override fun onGenericMotionEvent(ev: android.view.MotionEvent): Boolean {
+        if (showing && Odp.controllersTaken(handle) && Pads.motion(handle, ev)) return true
         val tool = ev.getToolType(0)
         if (showing && (tool == android.view.MotionEvent.TOOL_TYPE_STYLUS || tool == android.view.MotionEvent.TOOL_TYPE_ERASER) && ev.isFromSource(android.view.InputDevice.SOURCE_STYLUS)) {
             val tile = bySlot[focused] ?: return true
@@ -552,6 +555,8 @@ class MainActivity : Activity(), OdpListener {
     private fun isOk(code: Int) = code == KeyEvent.KEYCODE_DPAD_CENTER || code == KeyEvent.KEYCODE_ENTER
 
     override fun onKeyDown(code: Int, event: KeyEvent): Boolean {
+        // A game controller, to a computer that takes controllers: as a controller, not keys.
+        if (showing && Odp.controllersTaken(handle) && Pads.key(handle, event)) return true
         // OK, when nothing shows, opens pairing (a PIN on screen) when it's let go; held, it makes this screen a
         // meeting room's, or not. With several computers showing, held, it moves the remote to the next one (let go
         // at once, it goes to the computer as usual).
@@ -639,6 +644,7 @@ class MainActivity : Activity(), OdpListener {
     }
 
     override fun onKeyUp(code: Int, event: KeyEvent): Boolean {
+        if (showing && Odp.controllersTaken(handle) && Pads.key(handle, event)) return true
         if (isOk(code) && (!showing || tiles.size > 1)) {
             if (event.isTracking && !event.isCanceled && !event.isLongPress) {
                 if (!showing) {

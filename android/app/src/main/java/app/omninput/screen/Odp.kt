@@ -30,6 +30,10 @@ object Odp {
     @JvmStatic external fun touch(handle: Long, ids: IntArray, xs: IntArray, ys: IntArray, states: IntArray)
     /** A stylus: where and how hard (0..65535), flags 1 in range, 2 tip, 4 button, 8 eraser. */
     @JvmStatic external fun pen(handle: Long, x: Int, y: Int, pressure: Int, flags: Int)
+    /** A game controller's whole state (ODP 1.1): which (0..3), buttons, triggers 0..255, sticks with up positive. */
+    @JvmStatic external fun pad(handle: Long, index: Int, buttons: Int, lt: Int, rt: Int, lx: Int, ly: Int, rx: Int, ry: Int)
+    /** Whether the computer shown takes game controllers as controllers (else they go as keys). */
+    @JvmStatic external fun controllersTaken(handle: Long): Boolean
     /** Sends a computer away (a meeting room's screen ending a presenter). */
     @JvmStatic external fun end(handle: Long, slot: Int)
     /** Which computer (slot) the remote and keyboard control, when several show here at once. */
