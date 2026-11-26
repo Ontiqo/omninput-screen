@@ -99,6 +99,10 @@ final class ScreenController: UIViewController {
         advertise(info["name"] as? String ?? "Apple TV")
         showWaiting(pin: nil)
         if UserDefaults.standard.bool(forKey: "room") { setRoom(true) }
+        // Where the sound comes out (TV, soundbar, AirPlay or Bluetooth speakers): the computer tunes again on a change.
+        NotificationCenter.default.addObserver(forName: AVAudioSession.routeChangeNotification, object: nil, queue: .main) { [weak self] _ in
+            self?.reportOutput()
+        }
         // Checks in the simulator (it draws nothing headless): `-OpenPairing` opens pairing at launch and logs the PIN.
         if CommandLine.arguments.contains("-OpenPairing") { odp_receiver_pairing(receiver, true) }
     }
@@ -204,6 +208,7 @@ final class ScreenController: UIViewController {
         case "started":
             showing = e["host"] as? String
             waiting.isHidden = true
+            reportOutput()
             frames.async { self.video.flush() }
             // The first frame decoded is a key frame.
             odp_receiver_decoder_failed(receiver)
@@ -263,6 +268,23 @@ final class ScreenController: UIViewController {
     private var selectWasHold = false
     /// A meeting room's screen (kept in the app's settings).
     private var room = false
+
+    /// Tells the computer where this screen's sound comes out (odp sync.output).
+    func reportOutput() {
+        guard let receiver else { return }
+        let session = AVAudioSession.sharedInstance()
+        guard let out = session.currentRoute.outputs.first else { return }
+        let kind: String
+        switch out.portType {
+        case .HDMI: kind = "hdmi"
+        case .bluetoothA2DP, .bluetoothLE, .bluetoothHFP: kind = "bluetooth"
+        case .airPlay: kind = "airplay"
+        case .usbAudio: kind = "usb"
+        case .headphones: kind = "headphones"
+        default: kind = "speaker"
+        }
+        odp_receiver_output(receiver, "\(out.portType.rawValue):\(out.portName)", kind, Int64(session.outputLatency * 1_000_000))
+    }
 
     func setRoom(_ on: Bool) {
         room = on

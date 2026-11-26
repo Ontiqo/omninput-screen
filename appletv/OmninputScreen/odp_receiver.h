@@ -14,6 +14,8 @@ OdpReceiver *odp_receiver_start(const char *dir, const char *name, const char *c
 void odp_receiver_pairing(const OdpReceiver *r, bool open);
 /// A meeting room's screen: a PIN always showing, each computer forgotten when it leaves.
 void odp_receiver_room(const OdpReceiver *r, bool on);
+/// The sound output changed: the host times it again (odp sync.output).
+void odp_receiver_output(const OdpReceiver *r, const char *device, const char *kind, int64_t reported_us);
 void odp_receiver_key(const OdpReceiver *r, uint16_t usage, bool down, uint8_t modifiers);
 void odp_receiver_pointer(const OdpReceiver *r, uint16_t x, uint16_t y, uint8_t buttons, int16_t wheel);
 void odp_receiver_decoder_failed(const OdpReceiver *r);

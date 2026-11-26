@@ -97,6 +97,33 @@ class MainActivity : Activity(), OdpListener {
     /** A meeting room's screen (kept in the app's settings). */
     private var room = false
 
+    /** Where this screen's sound comes out, as the computer is told (it tunes again when it changes). */
+    private fun reportOutput() {
+        if (handle == 0L) return
+        val am = getSystemService(android.media.AudioManager::class.java)
+        val outs = am.getDevices(android.media.AudioManager.GET_DEVICES_OUTPUTS).toList()
+        fun of(vararg types: Int) = outs.firstOrNull { it.type in types }
+        val pick = of(android.media.AudioDeviceInfo.TYPE_BLUETOOTH_A2DP)
+            ?: of(android.media.AudioDeviceInfo.TYPE_USB_DEVICE, android.media.AudioDeviceInfo.TYPE_USB_HEADSET)
+            ?: of(android.media.AudioDeviceInfo.TYPE_WIRED_HEADPHONES, android.media.AudioDeviceInfo.TYPE_WIRED_HEADSET)
+            ?: of(android.media.AudioDeviceInfo.TYPE_HDMI_ARC, 29 /* TYPE_HDMI_EARC */)
+            ?: of(android.media.AudioDeviceInfo.TYPE_HDMI)
+            ?: outs.firstOrNull()
+        val kind = when (pick?.type) {
+            android.media.AudioDeviceInfo.TYPE_BLUETOOTH_A2DP -> "bluetooth"
+            android.media.AudioDeviceInfo.TYPE_USB_DEVICE, android.media.AudioDeviceInfo.TYPE_USB_HEADSET -> "usb"
+            android.media.AudioDeviceInfo.TYPE_WIRED_HEADPHONES, android.media.AudioDeviceInfo.TYPE_WIRED_HEADSET -> "headphones"
+            android.media.AudioDeviceInfo.TYPE_HDMI, android.media.AudioDeviceInfo.TYPE_HDMI_ARC, 29 -> "hdmi"
+            else -> "speaker"
+        }
+        Odp.output(handle, "${pick?.type ?: 0}:${pick?.productName ?: ""}", kind, 0)
+    }
+
+    private val outputs = object : android.media.AudioDeviceCallback() {
+        override fun onAudioDevicesAdded(added: Array<out android.media.AudioDeviceInfo>) = reportOutput()
+        override fun onAudioDevicesRemoved(removed: Array<out android.media.AudioDeviceInfo>) = reportOutput()
+    }
+
     private fun setRoom(on: Boolean) {
         room = on
         getSharedPreferences("screen", MODE_PRIVATE).edit().putBoolean("room", on).apply()
@@ -138,6 +165,7 @@ class MainActivity : Activity(), OdpListener {
         waiting.name(info.getString("name"))
         advertise(info.getString("name"))
         if (getSharedPreferences("screen", MODE_PRIVATE).getBoolean("room", false)) setRoom(true)
+        getSystemService(android.media.AudioManager::class.java).registerAudioDeviceCallback(outputs, main)
         showWaiting(null)
     }
 
@@ -148,6 +176,7 @@ class MainActivity : Activity(), OdpListener {
 
     override fun onDestroy() {
         if (Receiver.screen === this) Receiver.screen = null
+        runCatching { getSystemService(android.media.AudioManager::class.java).unregisterAudioDeviceCallback(outputs) }
         super.onDestroy()
     }
 
@@ -214,6 +243,7 @@ class MainActivity : Activity(), OdpListener {
                 startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT))
                 showing = e.getString("host")
                 waiting.visibility = View.GONE
+                reportOutput()
                 startDecoder(e.getInt("w"), e.getInt("h"))
             }
             "stopped" -> {
