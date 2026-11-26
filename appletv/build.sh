@@ -51,7 +51,10 @@ fi
 # The icon and top-shelf images (tools/make-appletv-assets.py), compiled and named in Info.plist (tvOS), or the
 # iPad and iPhone icon.
 if [ "$kind" = mac ]; then
-  : # the Mac's icon set is still to make
+  # The Mac's icon set (tools/make-mac-icon.py: the iPad icon on macOS's grid), compiled into Assets.car and
+  # AppIcon.icns in Resources.
+  xcrun actool "$here/OmninputScreen/AssetsMac.xcassets" --compile "$contents/Resources" --platform macosx --minimum-deployment-target 14.0 --app-icon AppIcon --target-device mac --output-partial-info-plist "$out/assets.plist" >/dev/null
+  /usr/libexec/PlistBuddy -c "Merge $out/assets.plist" "$contents/Info.plist" >/dev/null
 elif [ "${kind#ios}" = "$kind" ]; then
   xcrun actool "$here/OmninputScreen/Assets.xcassets" --compile "$app" --platform $sdk --minimum-deployment-target 17.0   --app-icon "App Icon & Top Shelf Image" --target-device tv --output-partial-info-plist "$out/assets.plist" >/dev/null
   /usr/libexec/PlistBuddy -c "Merge $out/assets.plist" "$app/Info.plist" >/dev/null
