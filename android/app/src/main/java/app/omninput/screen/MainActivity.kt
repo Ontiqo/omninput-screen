@@ -59,7 +59,7 @@ object Receiver : OdpListener {
             serviceName = shown
             serviceType = "_odp-receiver._tcp"
             this.port = port
-            setAttribute("v", "0.1")
+            setAttribute("v", "1.0")
             setAttribute("fp", fingerprint)
             setAttribute("name", name)
             setAttribute("role", "receiver")

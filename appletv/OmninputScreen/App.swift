@@ -253,7 +253,7 @@ final class ScreenController: UIViewController {
     private func advertise(_ name: String) {
         service?.stop()
         let s = NetService(domain: "local.", type: "_odp-receiver._tcp.", name: name, port: Int32(port))
-        let txt = ["v": "0.1", "fp": fingerprint, "name": name, "role": "receiver"].mapValues { Data($0.utf8) }
+        let txt = ["v": "1.0", "fp": fingerprint, "name": name, "role": "receiver"].mapValues { Data($0.utf8) }
         s.setTXTRecord(NetService.data(fromTXTRecord: txt))
         s.publish()
         service = s

@@ -70,6 +70,8 @@ fn announce(name: &str, port: u16, fingerprint: &str) -> windows::core::Result<w
     let txt = instance.TextAttributes()?;
     txt.Insert(&HSTRING::from("name"), &HSTRING::from(name))?;
     txt.Insert(&HSTRING::from("fp"), &HSTRING::from(fingerprint))?;
+    txt.Insert(&HSTRING::from("v"), &HSTRING::from("1.0"))?;
+    txt.Insert(&HSTRING::from("role"), &HSTRING::from("receiver"))?;
     // DNS-SD registers against a listener of the app's; the receiver itself listens on `port`.
     let listener = windows::Networking::Sockets::StreamSocketListener::new()?;
     listener.BindServiceNameAsync(&HSTRING::new())?.get()?;
