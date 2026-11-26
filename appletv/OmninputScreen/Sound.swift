@@ -110,8 +110,10 @@ final class Sound {
     private var scheduled: Int64 = 0
 
     init() {
+        #if !os(macOS) // (tests build this on a Mac)
         try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback)
         try? AVAudioSession.sharedInstance().setActive(true)
+        #endif
         engine.attach(player)
         engine.connect(player, to: engine.mainMixerNode, format: format)
         try? engine.start()
@@ -126,7 +128,11 @@ final class Sound {
         let renderedAt = now - Int64(AVAudioTime.seconds(forHostTime: hostNow > node.hostTime ? hostNow - node.hostTime : 0) * 1e6)
         let ahead = max(0, scheduled - time.sampleTime)
         // What the TV adds after the box (HDMI, the TV's own processing) as tvOS reports it.
+        #if os(macOS)
+        let latency = Int64(engine.outputNode.presentationLatency * 1e6)
+        #else
         let latency = Int64((engine.outputNode.presentationLatency + AVAudioSession.sharedInstance().outputLatency) * 1e6)
+        #endif
         return renderedAt + ahead * 1_000_000 / 48_000 + latency
     }
 
