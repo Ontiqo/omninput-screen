@@ -1,0 +1,196 @@
+import UIKit
+
+/// What the screen shows while nothing is cast: clearly Omninput, this screen's name large enough to read across a
+/// room, and exactly what to do on the computer (the design's "Resting screen on a TV"). Laid out for 1280 wide and
+/// scaled, so it looks the same on 1080p and 4K.
+final class Resting: UIView {
+    private static let night = UIColor(red: 0x0A / 255, green: 0x10 / 255, blue: 0x16 / 255, alpha: 1)
+    private static let ink = UIColor(red: 0xE9 / 255, green: 0xF1 / 255, blue: 0xF5 / 255, alpha: 1)
+    private static let muted = UIColor(red: 0xA3 / 255, green: 0xB3 / 255, blue: 0xBD / 255, alpha: 1)
+    private static let green = UIColor(red: 0x2E / 255, green: 0xE0 / 255, blue: 0xA4 / 255, alpha: 1)
+    private static let link = UIColor(red: 0x6C / 255, green: 0xC9 / 255, blue: 0xEA / 255, alpha: 1)
+
+    private let glows = [CAGradientLayer(), CAGradientLayer()]
+    private let mark = CAShapeLayer()
+    private let brand = UILabel()
+    private let clock = UILabel()
+    private let lead = UILabel()
+    private let name = UILabel()
+    private let problem = UILabel()
+    private let cards = [UIView(), UIView(), UIView()]
+    private let numbers = [UILabel(), UILabel()]
+    private let stepOne = UILabel()
+    private let stepTwo = UILabel()
+    private let pin = UILabel()
+    private let getIt = UILabel()
+    private let footer = UILabel()
+    private var screenName = ""
+    /// The cards' and footer's words, with **bold** parts, set at the screen's size when laid out.
+    private var stepOneText = "On your computer, open **Omninput**, then **Screens**."
+    private var stepTwoText = ""
+    private var footerText = ""
+    private var timer: Timer?
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        backgroundColor = Resting.night
+        for (g, color) in zip(glows, [UIColor(red: 21 / 255, green: 201 / 255, blue: 143 / 255, alpha: 0.16),
+                                      UIColor(red: 59 / 255, green: 110 / 255, blue: 240 / 255, alpha: 0.22)]) {
+            g.type = .radial
+            g.colors = [color.cgColor, UIColor.clear.cgColor]
+            g.startPoint = CGPoint(x: 0.5, y: 0.5)
+            g.endPoint = CGPoint(x: 1, y: 1)
+            layer.addSublayer(g)
+        }
+        mark.fillColor = UIColor.white.cgColor
+        mark.fillRule = .evenOdd
+        mark.path = Resting.markShape()
+        layer.addSublayer(mark)
+        for c in cards {
+            c.backgroundColor = UIColor(red: 18 / 255, green: 28 / 255, blue: 37 / 255, alpha: 0.82)
+            c.layer.borderColor = UIColor(red: 0x22 / 255, green: 0x30 / 255, blue: 0x3B / 255, alpha: 1).cgColor
+            addSubview(c)
+        }
+        for (i, n) in numbers.enumerated() { n.text = "\(i + 1)" }
+        brand.text = "Omninput"
+        lead.text = "This screen is"
+        for l in [brand, clock, lead, name, problem, stepOne, stepTwo, pin, getIt, footer] + numbers {
+            l.textColor = Resting.ink
+            l.numberOfLines = 0
+            addSubview(l)
+        }
+        for l in [clock, lead, footer] { l.textColor = Resting.muted }
+        for l in numbers + [pin] { l.textColor = Resting.green }
+        problem.textColor = UIColor(red: 1, green: 0.71, blue: 0.66, alpha: 1)
+        problem.isHidden = true
+        pin.isHidden = true
+        tick()
+        timer = Timer.scheduledTimer(withTimeInterval: 15, repeats: true) { [weak self] _ in self?.tick() }
+        show(pin: nil, address: "")
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    /// The screen's name, as computers list it.
+    func setName(_ n: String) {
+        screenName = n
+        name.text = n
+        setNeedsLayout()
+    }
+
+    /// Waiting (`pin` nil) or showing a PIN to type on the computer; `address` for adding it by hand.
+    func show(pin code: String?, address: String) {
+        problem.isHidden = true
+        if let code {
+            stepTwoText = "Type this PIN on the computer:"
+            pin.text = "\(code.prefix(3)) \(code.dropFirst(3))"
+            pin.isHidden = false
+        } else {
+            let n = screenName.isEmpty ? "this screen" : screenName
+            stepTwoText = "Choose **\(n)**. Press the remote's centre here if it asks for a PIN."
+            pin.isHidden = true
+        }
+        footerText = address.isEmpty ? "Press the remote's centre for a PIN" : "Not listed? Add it by address: **\(address)**"
+        setNeedsLayout()
+    }
+
+    /// Why this screen can't be reached (it isn't listening).
+    func showProblem(_ text: String) {
+        problem.text = text
+        problem.isHidden = false
+        setNeedsLayout()
+    }
+
+    private func tick() {
+        let f = DateFormatter()
+        f.timeStyle = .short
+        clock.text = f.string(from: Date())
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        let k = bounds.width / 1280
+        func font(_ size: CGFloat, _ weight: UIFont.Weight = .regular) -> UIFont { .systemFont(ofSize: size * k, weight: weight) }
+        let w = bounds.width, h = bounds.height
+        glows[0].frame = CGRect(x: w * 0.18 - w * 0.6, y: h * 0.2 - w * 0.6, width: w * 1.2, height: w * 1.2)
+        glows[1].frame = CGRect(x: w * 0.85 - w * 0.65, y: h * 0.9 - w * 0.65, width: w * 1.3, height: w * 1.3)
+        CATransaction.begin(); CATransaction.setDisableActions(true)
+        mark.setAffineTransform(CGAffineTransform(translationX: 72 * k, y: 56 * k).scaledBy(x: 40 * k / 24, y: 40 * k / 24))
+        CATransaction.commit()
+        brand.font = font(26, .semibold)
+        brand.frame = CGRect(x: 126 * k, y: 56 * k, width: 400 * k, height: 40 * k)
+        clock.font = font(26)
+        clock.textAlignment = .right
+        clock.frame = CGRect(x: w - 472 * k, y: 58 * k, width: 400 * k, height: 40 * k)
+        lead.font = font(22)
+        lead.frame = CGRect(x: 72 * k, y: 196 * k, width: w - 144 * k, height: 30 * k)
+        name.font = font(84, .semibold)
+        name.adjustsFontSizeToFitWidth = true
+        name.numberOfLines = 1
+        name.frame = CGRect(x: 72 * k, y: 230 * k, width: w - 144 * k, height: 104 * k)
+        problem.font = font(22)
+        problem.frame = CGRect(x: 72 * k, y: 338 * k, width: w - 144 * k, height: 60 * k)
+        // The three cards: two steps on the left, getting Omninput on the right.
+        let cardY = 420 * k, pad = 22 * k, cw = 300 * k
+        let inner = cw - 2 * pad
+        stepOne.attributedText = Resting.rich(stepOneText, 22 * k, Resting.ink)
+        stepTwo.attributedText = Resting.rich(stepTwoText, 22 * k, Resting.ink)
+        getIt.attributedText = {
+            let s = NSMutableAttributedString(string: "No Omninput yet?\n", attributes: [.font: font(19), .foregroundColor: Resting.ink])
+            s.append(NSAttributedString(string: "omninput.app/get", attributes: [.font: font(19), .foregroundColor: Resting.link]))
+            return s
+        }()
+        for n in numbers { n.font = font(34, .bold) }
+        pin.font = font(64, .bold)
+        let numberH = 44 * k
+        let oneH = stepOne.sizeThatFits(CGSize(width: inner, height: .greatestFiniteMagnitude)).height
+        let twoH = stepTwo.sizeThatFits(CGSize(width: inner, height: .greatestFiniteMagnitude)).height + (pin.isHidden ? 0 : 84 * k)
+        let stepH = 2 * pad + numberH + max(oneH, twoH)
+        cards[0].frame = CGRect(x: 72 * k, y: cardY, width: cw, height: stepH)
+        cards[1].frame = CGRect(x: 72 * k + cw + 22 * k, y: cardY, width: cw, height: stepH)
+        let getH = getIt.sizeThatFits(CGSize(width: inner, height: .greatestFiniteMagnitude)).height + 2 * pad
+        cards[2].frame = CGRect(x: w - 72 * k - cw, y: cardY, width: cw, height: getH)
+        for c in cards { c.layer.cornerRadius = 18 * k; c.layer.borderWidth = max(1, k) }
+        for (i, n) in numbers.enumerated() { n.frame = CGRect(x: cards[i].frame.minX + pad, y: cardY + pad, width: inner, height: numberH) }
+        stepOne.frame = CGRect(x: cards[0].frame.minX + pad, y: cardY + pad + numberH, width: inner, height: oneH)
+        let twoText = stepTwo.sizeThatFits(CGSize(width: inner, height: .greatestFiniteMagnitude)).height
+        stepTwo.frame = CGRect(x: cards[1].frame.minX + pad, y: cardY + pad + numberH, width: inner, height: twoText)
+        pin.frame = CGRect(x: cards[1].frame.minX + pad, y: stepTwo.frame.maxY + 6 * k, width: inner, height: 78 * k)
+        getIt.frame = CGRect(x: cards[2].frame.minX + pad, y: cardY + pad, width: inner, height: getH - 2 * pad)
+        footer.attributedText = Resting.rich(footerText, 18 * k, Resting.muted)
+        footer.frame = CGRect(x: 72 * k, y: h - 70 * k, width: w - 144 * k, height: 30 * k)
+    }
+
+    /// Text with **bold** parts.
+    private static func rich(_ s: String, _ size: CGFloat, _ color: UIColor) -> NSAttributedString {
+        let out = NSMutableAttributedString()
+        for (i, part) in s.components(separatedBy: "**").enumerated() {
+            let f: UIFont = i % 2 == 1 ? .systemFont(ofSize: size, weight: .bold) : .systemFont(ofSize: size)
+            out.append(NSAttributedString(string: part, attributes: [.font: f, .foregroundColor: i % 2 == 1 ? Resting.ink : color]))
+        }
+        return out
+    }
+
+    /// The Omninput mark (Omninput/tools/brand/make-mark.py) as a path in a 24-unit square.
+    private static func markShape() -> CGPath {
+        let path = CGMutablePath()
+        let scanner = markPath.replacingOccurrences(of: "M", with: " M ").replacingOccurrences(of: "L", with: " L ")
+            .replacingOccurrences(of: "Z", with: " Z ").split(separator: " ")
+        var command = ""
+        for token in scanner {
+            switch token {
+            case "M", "L": command = String(token)
+            case "Z": path.closeSubpath()
+            default:
+                let xy = token.split(separator: ",").compactMap { Double($0) }
+                guard xy.count == 2 else { continue }
+                let p = CGPoint(x: xy[0], y: xy[1])
+                if command == "M" { path.move(to: p); command = "L" } else { path.addLine(to: p) }
+            }
+        }
+        return path
+    }
+}
+
+/// The Omninput mark's outline (24 x 24).
+private let markPath = "M0.25,11.70 L0.25,11.75 L0.27,11.98 L0.28,12.08 L0.33,12.31 L0.35,12.41 L0.43,12.63 L0.46,12.72 L0.57,12.93 L0.62,13.02 L0.75,13.21 L0.81,13.29 L0.96,13.47 L1.03,13.54 L1.21,13.69 L1.29,13.75 L1.48,13.88 L1.57,13.93 L1.78,14.04 L1.87,14.07 L2.09,14.15 L2.19,14.17 L2.42,14.22 L2.52,14.23 L2.75,14.25 L2.80,14.25 L11.25,14.25 L11.25,17.90 L11.26,18.02 L11.26,18.04 L11.20,18.06 L11.01,18.15 L10.83,18.25 L10.67,18.38 L10.52,18.52 L10.38,18.67 L10.25,18.83 L10.15,19.01 L10.06,19.20 L9.99,19.39 L9.94,19.59 L9.91,19.79 L9.90,20.00 L9.91,20.21 L9.94,20.41 L9.99,20.61 L10.06,20.80 L10.15,20.99 L10.25,21.17 L10.38,21.33 L10.52,21.48 L10.67,21.62 L10.83,21.75 L11.01,21.85 L11.20,21.94 L11.39,22.01 L11.59,22.06 L11.79,22.09 L12.00,22.10 L12.21,22.09 L12.41,22.06 L12.61,22.01 L12.80,21.94 L12.99,21.85 L13.17,21.75 L13.33,21.62 L13.48,21.48 L13.62,21.33 L13.75,21.17 L13.85,20.99 L13.94,20.80 L14.01,20.61 L14.06,20.41 L14.09,20.21 L14.10,20.00 L14.09,19.79 L14.06,19.59 L14.01,19.39 L13.94,19.20 L13.85,19.01 L13.75,18.83 L13.62,18.67 L13.48,18.52 L13.33,18.38 L13.17,18.25 L12.99,18.15 L12.80,18.06 L12.74,18.04 L12.74,18.02 L12.75,17.90 L12.75,14.25 L21.20,14.25 L21.25,14.25 L21.48,14.23 L21.58,14.22 L21.81,14.17 L21.91,14.15 L22.13,14.07 L22.22,14.04 L22.43,13.93 L22.52,13.88 L22.71,13.75 L22.79,13.69 L22.97,13.54 L23.04,13.47 L23.19,13.29 L23.25,13.21 L23.38,13.02 L23.43,12.93 L23.54,12.72 L23.57,12.63 L23.65,12.41 L23.67,12.31 L23.72,12.08 L23.73,11.98 L23.75,11.75 L23.75,11.70 L23.75,4.30 L23.75,4.25 L23.73,4.02 L23.72,3.92 L23.67,3.69 L23.65,3.59 L23.57,3.37 L23.54,3.28 L23.43,3.07 L23.38,2.98 L23.25,2.79 L23.19,2.71 L23.04,2.53 L22.97,2.46 L22.79,2.31 L22.71,2.25 L22.52,2.12 L22.43,2.07 L22.22,1.96 L22.13,1.93 L21.91,1.85 L21.81,1.83 L21.58,1.78 L21.48,1.77 L21.25,1.75 L21.20,1.75 L2.80,1.75 L2.75,1.75 L2.52,1.77 L2.42,1.78 L2.19,1.83 L2.09,1.85 L1.87,1.93 L1.78,1.96 L1.57,2.07 L1.48,2.12 L1.29,2.25 L1.21,2.31 L1.03,2.46 L0.96,2.53 L0.81,2.71 L0.75,2.79 L0.62,2.98 L0.57,3.07 L0.46,3.28 L0.43,3.37 L0.35,3.59 L0.33,3.69 L0.28,3.92 L0.27,4.02 L0.25,4.25 L0.25,4.30 Z M1.76,4.16 L1.79,4.03 L1.83,3.90 L1.89,3.78 L1.97,3.66 L2.06,3.56 L2.16,3.47 L2.28,3.39 L2.40,3.33 L2.53,3.29 L2.66,3.26 L2.82,3.25 L21.18,3.25 L21.34,3.26 L21.47,3.29 L21.60,3.33 L21.72,3.39 L21.84,3.47 L21.94,3.56 L22.03,3.66 L22.11,3.78 L22.17,3.90 L22.21,4.03 L22.24,4.16 L22.25,4.32 L22.25,11.68 L22.24,11.84 L22.21,11.97 L22.17,12.10 L22.11,12.22 L22.03,12.34 L21.94,12.44 L21.84,12.53 L21.72,12.61 L21.60,12.67 L21.47,12.71 L21.34,12.74 L21.18,12.75 L12.00,12.75 L2.82,12.75 L2.66,12.74 L2.53,12.71 L2.40,12.67 L2.28,12.61 L2.16,12.53 L2.06,12.44 L1.97,12.34 L1.89,12.22 L1.83,12.10 L1.79,11.97 L1.76,11.84 L1.75,11.68 L1.75,4.32 Z"

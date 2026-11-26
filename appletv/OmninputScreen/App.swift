@@ -21,10 +21,7 @@ final class ScreenController: UIViewController {
     private var receiver: OpaquePointer?
     private let video = AVSampleBufferDisplayLayer()
     private let h264 = H264()
-    private let waiting = UIStackView()
-    private let nameLabel = UILabel()
-    private let howLabel = UILabel()
-    private let pinLabel = UILabel()
+    private let waiting = Resting()
     private var showing: String?
     private var sound: Sound?
     private var port = 0
@@ -54,19 +51,6 @@ final class ScreenController: UIViewController {
         }
         view.layer.addSublayer(video)
 
-        waiting.axis = .vertical
-        waiting.alignment = .center
-        waiting.spacing = 24
-        waiting.backgroundColor = UIColor(red: 0x1F / 255, green: 0x2A / 255, blue: 0x44 / 255, alpha: 1)
-        for (label, size, bold) in [(nameLabel, 64.0, true), (howLabel, 34.0, false), (pinLabel, 110.0, true)] {
-            label.textColor = .white
-            label.font = bold ? .boldSystemFont(ofSize: size) : .systemFont(ofSize: size)
-            label.textAlignment = .center
-            label.numberOfLines = 0
-            waiting.addArrangedSubview(label)
-        }
-        waiting.isLayoutMarginsRelativeArrangement = true
-        waiting.layoutMargins = UIEdgeInsets(top: 0, left: 120, bottom: 0, right: 120)
         view.addSubview(waiting)
         start()
     }
@@ -75,7 +59,6 @@ final class ScreenController: UIViewController {
         super.viewDidLayoutSubviews()
         video.frame = view.bounds
         waiting.frame = view.bounds
-        waiting.distribution = .equalCentering
     }
 
     private func start() {
@@ -104,7 +87,7 @@ final class ScreenController: UIViewController {
             me.event(json, bytes)
         }, ctx)
         guard let receiver, let raw = odp_receiver_info(receiver) else {
-            howLabel.text = "Couldn't start listening for computers."
+            waiting.showProblem("Couldn't start listening for computers.")
             return
         }
         keepFiles()
@@ -112,7 +95,7 @@ final class ScreenController: UIViewController {
         odp_receiver_free_string(raw)
         port = info["port"] as? Int ?? 0
         fingerprint = info["fingerprint"] as? String ?? ""
-        nameLabel.text = info["name"] as? String
+        waiting.setName(info["name"] as? String ?? "Apple TV")
         advertise(info["name"] as? String ?? "Apple TV")
         showWaiting(pin: nil)
         // Checks in the simulator (it draws nothing headless): `-OpenPairing` opens pairing at launch and logs the PIN.
@@ -151,10 +134,7 @@ final class ScreenController: UIViewController {
 
     private func showWaiting(pin: String?) {
         waiting.isHidden = false
-        howLabel.text = "On the computer: Omninput, Screens, Add a screen, at \(address()):\(port).\n"
-            + (pin == nil ? "Press the remote's centre to show a PIN." : "Type this PIN there:")
-        pinLabel.text = pin.map { "\($0.prefix(3)) \($0.dropFirst(3))" } ?? ""
-        pinLabel.isHidden = pin == nil
+        waiting.show(pin: pin, address: "\(address()):\(port)")
     }
 
     /// This Apple TV's IPv4 address (Ethernet or Wi-Fi).
@@ -219,7 +199,7 @@ final class ScreenController: UIViewController {
             if showing == nil { showWaiting(pin: nil) }
         case "problem":
             // Before it starts, the reason it couldn't.
-            if receiver == nil, let text = e["text"] as? String { howLabel.text = "Couldn't start listening for computers: \(text)." }
+            if receiver == nil, let text = e["text"] as? String { waiting.showProblem("Couldn't start listening for computers: \(text).") }
         case "started":
             showing = e["host"] as? String
             waiting.isHidden = true
@@ -233,7 +213,8 @@ final class ScreenController: UIViewController {
             frames.async { self.video.flushAndRemoveImage() }
             showWaiting(pin: nil)
         case "renamed":
-            nameLabel.text = e["name"] as? String
+            waiting.setName(e["name"] as? String ?? "Apple TV")
+            if showing == nil { showWaiting(pin: nil) }
             keepFiles()
             advertise(e["name"] as? String ?? "Apple TV")
         case "cinema.open":

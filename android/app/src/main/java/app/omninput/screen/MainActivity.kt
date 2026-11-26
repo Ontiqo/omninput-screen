@@ -85,10 +85,7 @@ class MainActivity : Activity(), OdpListener {
     private val main = Handler(Looper.getMainLooper())
     private var handle = 0L
     private lateinit var surface: SurfaceView
-    private lateinit var waiting: LinearLayout
-    private lateinit var nameText: TextView
-    private lateinit var howText: TextView
-    private lateinit var pinText: TextView
+    private lateinit var waiting: Resting
     private var surfaceReady = false
     @Volatile private var decoder: Decoder? = null
     @Volatile private var sound: Sound? = null
@@ -96,6 +93,7 @@ class MainActivity : Activity(), OdpListener {
     private var pending: Pair<Int, Int>? = null
     private var port = 0
     private var fingerprint = ""
+    private var problemShown = false
 
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
@@ -108,17 +106,7 @@ class MainActivity : Activity(), OdpListener {
             override fun surfaceDestroyed(h: SurfaceHolder) { surfaceReady = false; stopDecoder() }
         })
         root.addView(surface, FrameLayout.LayoutParams(-1, -1))
-        waiting = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
-            setBackgroundColor(Color.rgb(0x1F, 0x2A, 0x44))
-        }
-        nameText = text(44f, true)
-        howText = text(22f, false)
-        pinText = text(72f, true).apply { setPadding(0, 40, 0, 0) }
-        waiting.addView(nameText)
-        waiting.addView(howText)
-        waiting.addView(pinText)
+        waiting = Resting(this)
         root.addView(waiting, FrameLayout.LayoutParams(-1, -1))
         setContentView(root)
         // Ask the TV for its low-latency (game) mode over HDMI: it skips its own picture processing, which can add
@@ -132,13 +120,13 @@ class MainActivity : Activity(), OdpListener {
         if (Receiver.handle == 0L) Receiver.handle = Odp.start(filesDir.absolutePath, name, caps().toString(), true, Receiver)
         handle = Receiver.handle
         if (handle == 0L) {
-            if (howText.text.isNullOrEmpty()) howText.text = "Couldn't start listening for computers."
+            if (!problemShown) waiting.problem("Couldn't start listening for computers.")
             return
         }
         val info = JSONObject(Odp.info(handle))
         port = info.getInt("port")
         fingerprint = info.getString("fingerprint")
-        nameText.text = info.getString("name")
+        waiting.name(info.getString("name"))
         advertise(info.getString("name"))
         showWaiting(null)
     }
@@ -151,13 +139,6 @@ class MainActivity : Activity(), OdpListener {
     override fun onDestroy() {
         if (Receiver.screen === this) Receiver.screen = null
         super.onDestroy()
-    }
-
-    private fun text(size: Float, bold: Boolean) = TextView(this).apply {
-        setTextColor(Color.WHITE)
-        textSize = size
-        gravity = Gravity.CENTER
-        if (bold) typeface = Typeface.DEFAULT_BOLD
     }
 
     /** What this screen can do, for the host (`hello.caps`). */
@@ -195,10 +176,7 @@ class MainActivity : Activity(), OdpListener {
 
     private fun showWaiting(pin: String?) {
         waiting.visibility = View.VISIBLE
-        howText.text = "On the computer: Omninput, Screens, Add a screen, at ${address()}.\n" +
-            if (pin == null) "Press OK on the remote to show a PIN." else "Type this PIN there:"
-        pinText.text = pin?.let { "${it.take(3)} ${it.drop(3)}" } ?: ""
-        pinText.visibility = if (pin == null) View.GONE else View.VISIBLE
+        waiting.show(pin, address())
     }
 
     override fun onEvent(json: String, data: ByteArray?) {
@@ -217,7 +195,7 @@ class MainActivity : Activity(), OdpListener {
             "pin" -> if (showing == null) showWaiting(e.optString("pin").takeIf { !e.isNull("pin") })
             "paired" -> if (showing == null) showWaiting(null)
             // Before it starts, the reason it couldn't.
-            "problem" -> if (handle == 0L) howText.text = "Couldn't start listening for computers: ${e.optString("text")}."
+            "problem" -> if (handle == 0L) { problemShown = true; waiting.problem("Couldn't start listening for computers: ${e.optString("text")}.") }
             "started" -> {
                 // A cast shows even when another app is in front (a film from Cinema, the home screen).
                 startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT))
@@ -233,7 +211,8 @@ class MainActivity : Activity(), OdpListener {
                 showWaiting(null)
             }
             "renamed" -> {
-                nameText.text = e.getString("name")
+                waiting.name(e.getString("name"))
+                if (showing == null) showWaiting(null)
                 advertise(e.getString("name"))
             }
             "cinema.open" -> {
