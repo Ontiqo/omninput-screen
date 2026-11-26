@@ -204,7 +204,7 @@ class MainActivity : Activity(), OdpListener {
         // Each codec this device decodes: H.264 always; HEVC when it has a decoder for it, said to be in hardware or
         // not (the host only chooses HEVC in hardware by itself). The largest picture each takes, at most 4K.
         val decode = JSONArray()
-        for ((name, mime) in listOf("h264" to "video/avc", "hevc" to "video/hevc")) {
+        for ((name, mime) in listOf("h264" to "video/avc", "hevc" to "video/hevc", "av1" to "video/av01")) {
             val infos = android.media.MediaCodecList(android.media.MediaCodecList.REGULAR_CODECS).codecInfos
                 .filter { !it.isEncoder && it.supportedTypes.any { t -> t.equals(mime, true) } }
             if (infos.isEmpty() && name != "h264") continue
@@ -382,7 +382,7 @@ class MainActivity : Activity(), OdpListener {
             fit()
             if (!ready) return
             decoder = try {
-                Decoder(surface.holder.surface, w, h, if (codec == "hevc") "video/hevc" else "video/avc", failed = { Odp.decoderFailed(handle, slot) }, measured = { Odp.latency(handle, slot, it) }, sized = { vw, vh -> main.post { size = vw to vh; fit() } })
+                Decoder(surface.holder.surface, w, h, when (codec) { "hevc" -> "video/hevc"; "av1" -> "video/av01"; else -> "video/avc" }, failed = { Odp.decoderFailed(handle, slot) }, measured = { Odp.latency(handle, slot, it) }, sized = { vw, vh -> main.post { size = vw to vh; fit() } })
             } catch (e: Exception) {
                 null
             }
