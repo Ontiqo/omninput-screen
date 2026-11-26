@@ -6,3 +6,5 @@ android/app/src/main/jniLibs/
 android/.kotlin/
 appletv/build/
 .DS_Store
+xbox/target/
+xbox/package/Assets/

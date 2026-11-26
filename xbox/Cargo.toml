@@ -1,0 +1,53 @@
+[package]
+name = "omninput-screen-xbox"
+version = "1.0.0"
+edition = "2021"
+license = "Apache-2.0"
+description = "Omninput Screen for Xbox: shows computers' screens on the TV the console is plugged into (an ODP receiver)"
+publish = false
+
+[[bin]]
+name = "OmninputScreen"
+path = "src/main.rs"
+
+[dependencies]
+odp = { path = "../../odp" }
+odp-receiver = { path = "../../odp/receiver" }
+serde_json = "1"
+windows-core = "0.61"
+windows = { version = "0.61", features = [
+    "ApplicationModel_Core",
+    "Foundation",
+    "Foundation_Collections",
+    "Gaming_Input",
+    "Graphics_Display",
+    "Networking",
+    "Networking_ServiceDiscovery_Dnssd",
+    "Networking_Sockets",
+    "Security_ExchangeActiveSyncProvisioning",
+    "Storage",
+    "Storage_Search",
+    "UI_Core",
+    "Win32_Foundation",
+    "Win32_Graphics_Direct2D",
+    "Win32_Graphics_Direct2D_Common",
+    "Win32_Graphics_Direct3D",
+    "Win32_Graphics_Direct3D11",
+    "Win32_Graphics_DirectWrite",
+    "Win32_Graphics_Dxgi",
+    "Win32_Graphics_Dxgi_Common",
+    "Win32_Graphics_Gdi",
+    "Win32_Media_Audio",
+    "Win32_Media_Audio_XAudio2",
+    "Win32_Media_MediaFoundation",
+    "Win32_System_Com",
+    "Win32_System_LibraryLoader",
+    "Win32_System_Threading",
+    "Win32_System_Variant",
+    "Win32_System_WinRT",
+    "Win32_UI_WindowsAndMessaging",
+] }
+
+[profile.release]
+lto = true
+codegen-units = 1

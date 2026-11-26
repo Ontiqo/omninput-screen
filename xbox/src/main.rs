@@ -1,0 +1,298 @@
+//! Omninput Screen for Xbox: the console shows computers' screens on its TV (an ODP receiver, odp-receiver). A UWP
+//! app (CoreApplication) on the console; `--window` runs the same in a desktop window, for checks on a PC.
+//!
+//! At rest it shows its name and, when A is pressed, a PIN to pair with; a computer showing is decoded on the
+//! console's video hardware (H.264, or HEVC where it has the decoder), its sound plays, and the controller's buttons
+//! go back to it as keys. A paired computer may rename the console (it is a screen nobody sits at).
+#![windows_subsystem = "windows"]
+
+mod audio;
+mod pad;
+mod video;
+
+use odp_receiver::{Config, Event, Receiver};
+use std::sync::mpsc;
+use std::sync::Mutex;
+use std::time::{Duration, Instant};
+
+/// The app's state between frames, whichever window it draws in.
+struct App {
+    receiver: Receiver,
+    events: mpsc::Receiver<Event>,
+    video: video::Video,
+    sound: Option<audio::Sound>,
+    pad: pad::Pad,
+    name: String,
+    pin: Option<String>,
+    address: String,
+    problem: Option<String>,
+    /// The computer showing now (its slot), and whether the decoder needs a key frame.
+    showing: Option<u32>,
+    drawn_rest: Option<Instant>,
+}
+
+fn data_dir() -> std::path::PathBuf {
+    windows::Storage::ApplicationData::Current()
+        .and_then(|d| d.LocalFolder())
+        .and_then(|f| f.Path())
+        .map(|p| std::path::PathBuf::from(p.to_string()))
+        .unwrap_or_else(|_| std::env::temp_dir().join("omninput-screen-xbox"))
+        .join("odp")
+}
+
+fn device_name() -> String {
+    windows::Security::ExchangeActiveSyncProvisioning::EasClientDeviceInformation::new()
+        .and_then(|d| d.FriendlyName())
+        .map(|n| n.to_string())
+        .ok()
+        .filter(|n| !n.trim().is_empty())
+        .unwrap_or_else(|| "Xbox".into())
+}
+
+/// This console's address on the network (where computers can add it by hand).
+fn local_ip() -> Option<std::net::IpAddr> {
+    let s = std::net::UdpSocket::bind("0.0.0.0:0").ok()?;
+    s.connect("192.0.2.1:9").ok()?; // nothing is sent: it only picks the route
+    s.local_addr().ok().map(|a| a.ip())
+}
+
+impl App {
+    fn new(target: video::Target) -> Result<App, String> {
+        let mut video = video::Video::new(target)?;
+        // Checks: --save <prefix> writes <prefix>-rest.bmp and <prefix>-show.bmp from the swap chain.
+        let arg = |name: &str| { let a: Vec<String> = std::env::args().collect(); a.iter().position(|x| x == name).and_then(|i| a.get(i + 1).cloned()) };
+        if let Some(prefix) = arg("--save") {
+            video.save_rest = Some(format!("{prefix}-rest.bmp").into());
+            video.save_show = Some(format!("{prefix}-show.bmp").into());
+        }
+        let mut decode = vec![odp::control::Decode { codec: "h264".into(), max_w: 3840, max_h: 2160, max_fps: 60, hw: true }];
+        if video::decodes_hevc() {
+            decode.push(odp::control::Decode { codec: "hevc".into(), max_w: 3840, max_h: 2160, max_fps: 60, hw: true });
+        }
+        let caps = odp::control::Caps {
+            decode,
+            display: Some(odp::control::Display { w: video.size.0, h: video.size.1, refresh: vec![60], ..Default::default() }),
+            audio_channels: 2,
+            keyboard: true,
+            ..Default::default()
+        };
+        let (tx, events) = mpsc::channel();
+        let tx = Mutex::new(tx);
+        // Checks (--window): what happens, PIN included, in omninput-screen-xbox.log beside the executable.
+        let log = std::env::args().any(|a| a == "--window").then(|| std::env::current_exe().ok().map(|p| p.with_file_name("omninput-screen-xbox.log"))).flatten();
+        let dir = data_dir();
+        let _ = std::fs::create_dir_all(&dir);
+        let receiver = Receiver::start(Config { dir, name: device_name(), port: 0, caps, kiosk: true, bind: if std::env::args().any(|a| a == "--local") { std::net::IpAddr::from([127, 0, 0, 1]) } else { std::net::IpAddr::from([0, 0, 0, 0]) } }, move |e| {
+            if let Some(path) = &log {
+                let line = match &e {
+                    Event::Frame { slot, data, key, .. } => format!("frame slot {slot} {} bytes key {key}", data.len()),
+                    Event::Audio { .. } => String::new(),
+                    other => format!("{other:?}"),
+                };
+                if !line.is_empty() {
+                    use std::io::Write;
+                    if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(path) {
+                        let _ = writeln!(f, "{line}");
+                    }
+                }
+            }
+            let _ = tx.lock().unwrap().send(e);
+        })?;
+        let address = local_ip().map(|ip| format!("{ip}:{}", receiver.port())).unwrap_or_default();
+        let name = receiver.name();
+        let sound = audio::Sound::new().map_err(|e| eprintln!("{e}")).ok();
+        // Checks: --pair opens pairing at once (no controller to press A with).
+        if std::env::args().any(|a| a == "--pair") {
+            receiver.pairing(true);
+        }
+        Ok(App { receiver, events, video, sound, pad: pad::Pad::default(), name, pin: None, address, problem: None, showing: None, drawn_rest: None })
+    }
+
+    /// One turn: what the receiver said, the controller, and the picture. Returns quickly.
+    fn step(&mut self) {
+        let mut busy = false;
+        while let Ok(e) = self.events.recv_timeout(Duration::from_millis(if busy { 0 } else { 8 })) {
+            busy = true;
+            match e {
+                Event::Pin(p) => {
+                    self.pin = p;
+                    self.drawn_rest = None;
+                }
+                Event::Renamed { name } => {
+                    self.name = name;
+                    self.drawn_rest = None;
+                }
+                Event::Problem(p) => {
+                    self.problem = Some(p);
+                    self.drawn_rest = None;
+                }
+                Event::Started { slot, codec, .. } => {
+                    // The newest computer shows (several at once: the last to start; the TV apps split the screen).
+                    self.showing = Some(slot);
+                    self.receiver.focus(slot);
+                    match self.video.start(&codec) {
+                        Ok(()) => self.receiver.decoder_failed(slot), // starts from a key frame
+                        Err(err) => self.problem = Some(format!("This console can't show {codec}: {err}")),
+                    }
+                }
+                Event::Frame { slot, data, .. } if Some(slot) == self.showing => match self.video.frame(&data) {
+                    Ok(true) => {}
+                    _ => self.receiver.decoder_failed(slot),
+                },
+                Event::Audio { slot, data, .. } if Some(slot) == self.showing => {
+                    if let Some(s) = self.sound.as_mut() {
+                        s.play(data);
+                    }
+                }
+                Event::Stopped { slot, .. } if Some(slot) == self.showing => {
+                    self.showing = None;
+                    self.video.stop();
+                    self.drawn_rest = None;
+                }
+                _ => {}
+            }
+            if busy && self.events.try_recv().is_err() {
+                break;
+            }
+        }
+        for (usage, down) in self.pad.changes() {
+            if self.showing.is_some() {
+                self.receiver.key(usage, down, 0);
+            } else if usage == 0x28 && down {
+                self.receiver.pairing(true);
+            }
+        }
+        // At rest: the resting screen, redrawn when it changes and every few seconds.
+        if self.showing.is_none() && self.drawn_rest.is_none_or(|t| t.elapsed() > Duration::from_secs(5)) {
+            let r = video::Resting { name: &self.name, pin: self.pin.as_deref(), address: &self.address, problem: self.problem.as_deref() };
+            if let Err(err) = self.video.rest(&r) {
+                eprintln!("{err}");
+            }
+            self.drawn_rest = Some(Instant::now());
+        }
+    }
+}
+
+fn main() {
+    unsafe {
+        let _ = windows::Win32::System::Com::CoInitializeEx(None, windows::Win32::System::Com::COINIT_MULTITHREADED);
+    }
+    if std::env::args().any(|a| a == "--window") {
+        desktop::run();
+    } else {
+        core_app::run();
+    }
+}
+
+/// The Xbox (and any UWP host): a CoreApplication view whose window the picture fills.
+mod core_app {
+    use super::App;
+    use windows::core::{implement, Result, HSTRING};
+    use windows::ApplicationModel::Core::{CoreApplication, CoreApplicationView, IFrameworkView, IFrameworkViewSource, IFrameworkViewSource_Impl, IFrameworkView_Impl};
+    use windows::UI::Core::{CoreProcessEventsOption, CoreWindow};
+
+    #[implement(IFrameworkViewSource)]
+    struct Source;
+
+    impl IFrameworkViewSource_Impl for Source_Impl {
+        fn CreateView(&self) -> Result<IFrameworkView> {
+            Ok(View::default().into())
+        }
+    }
+
+    #[implement(IFrameworkView)]
+    #[derive(Default)]
+    struct View {
+        window: std::cell::RefCell<Option<CoreWindow>>,
+    }
+
+    impl IFrameworkView_Impl for View_Impl {
+        fn Initialize(&self, _: windows::core::Ref<CoreApplicationView>) -> Result<()> {
+            Ok(())
+        }
+        fn SetWindow(&self, window: windows::core::Ref<CoreWindow>) -> Result<()> {
+            *self.window.borrow_mut() = window.clone();
+            Ok(())
+        }
+        fn Load(&self, _: &HSTRING) -> Result<()> {
+            Ok(())
+        }
+        fn Run(&self) -> Result<()> {
+            let window = self.window.borrow().clone().ok_or_else(|| windows::core::Error::from_hresult(windows::Win32::Foundation::E_FAIL))?;
+            window.Activate()?;
+            let dispatcher = window.Dispatcher()?;
+            let mut app = match App::new(crate::video::Target::Core(&window)) {
+                Ok(a) => a,
+                Err(e) => {
+                    eprintln!("{e}");
+                    return Ok(());
+                }
+            };
+            loop {
+                dispatcher.ProcessEvents(CoreProcessEventsOption::ProcessAllIfPresent)?;
+                if !window.Visible().unwrap_or(true) && window.Bounds().map(|b| b.Width == 0.0).unwrap_or(false) {
+                    break;
+                }
+                app.step();
+            }
+            Ok(())
+        }
+        fn Uninitialize(&self) -> Result<()> {
+            Ok(())
+        }
+    }
+
+    pub fn run() {
+        let source: IFrameworkViewSource = Source.into();
+        let _ = CoreApplication::Run(&source);
+    }
+}
+
+/// Checks on a PC: the same app in a 1280x720 desktop window.
+mod desktop {
+    use super::App;
+    use windows::core::w;
+    use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
+    use windows::Win32::System::LibraryLoader::GetModuleHandleW;
+    use windows::Win32::UI::WindowsAndMessaging::*;
+
+    extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT {
+        unsafe {
+            if m == WM_DESTROY {
+                PostQuitMessage(0);
+                return LRESULT(0);
+            }
+            DefWindowProcW(h, m, w, l)
+        }
+    }
+
+    pub fn run() {
+        unsafe {
+            let instance = GetModuleHandleW(None).unwrap_or_default();
+            let class = WNDCLASSW { lpfnWndProc: Some(proc), hInstance: instance.into(), lpszClassName: w!("OmninputScreenXbox"), hCursor: LoadCursorW(None, IDC_ARROW).unwrap_or_default(), ..Default::default() };
+            RegisterClassW(&class);
+            let Ok(hwnd) = CreateWindowExW(Default::default(), w!("OmninputScreenXbox"), w!("Omninput Screen (Xbox)"), WS_OVERLAPPEDWINDOW | WS_VISIBLE, if std::env::args().any(|a| a == "--save") { -4000 } else { 40 }, 40, 1296, 759, None, None, Some(instance.into()), None) else { return };
+            let mut app = match App::new(crate::video::Target::Hwnd(hwnd)) {
+                Ok(a) => a,
+                Err(e) => {
+                    if let Ok(p) = std::env::current_exe() {
+                        let _ = std::fs::write(p.with_file_name("omninput-screen-xbox.log"), format!("didn't start: {e}
+"));
+                    }
+                    return;
+                }
+            };
+            let mut msg = MSG::default();
+            loop {
+                while PeekMessageW(&mut msg, None, 0, 0, PM_REMOVE).as_bool() {
+                    if msg.message == WM_QUIT {
+                        return;
+                    }
+                    let _ = TranslateMessage(&msg);
+                    DispatchMessageW(&msg);
+                }
+                app.step();
+            }
+        }
+    }
+}
