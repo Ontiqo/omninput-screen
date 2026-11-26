@@ -276,6 +276,8 @@ class MainActivity : Activity(), OdpListener {
                     stage.addView(t.cell)
                 }
                 setFocus(slot)
+                // Screen readers say whose screen each tile shows.
+                tile.cell.contentDescription = "${e.optString("host")}'s screen"
                 tile.region = e.optJSONObject("region")?.let { o ->
                     val f = { k: String -> o.optInt(k).toDouble() / 65535.0 }
                     doubleArrayOf(f("x"), f("y"), maxOf(f("w"), 0.01), maxOf(f("h"), 0.01))

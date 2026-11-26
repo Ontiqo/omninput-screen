@@ -347,6 +347,9 @@ final class ScreenController: UIViewController {
                 stage.addSubview(tile.view)
             }
             setFocus(slot)
+            // Screen readers say whose screen each tile shows.
+            tile.view.isAccessibilityElement = true
+            tile.view.accessibilityLabel = "\((e["host"] as? String) ?? "A computer")'s screen"
             // A screen of a wall: only its part of the picture (each 0..65535), enlarged to fill the tile.
             if let r = e["region"] as? [String: Any], let x = r["x"] as? Double, let y = r["y"] as? Double, let w = r["w"] as? Double, let h = r["h"] as? Double, w > 0, h > 0 {
                 tile.region = CGRect(x: x / 65535, y: y / 65535, width: w / 65535, height: h / 65535)
