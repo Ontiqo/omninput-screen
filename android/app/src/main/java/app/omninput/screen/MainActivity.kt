@@ -30,12 +30,54 @@ import java.util.UUID
 
 /** The screen: says how to cast here while nothing shows, shows a computer's screen while it casts, and sends the
  *  remote's keys back to it. */
-/** The app's one receiver, and the screen its events go to now. */
+/** The app's one receiver, its announcement on the network, and the screen its events go to now. */
 object Receiver : OdpListener {
     var handle = 0L
     @Volatile var screen: MainActivity? = null
+    private var announced: NsdManager.RegistrationListener? = null
+    private var announcing = ""
+    private val tag = java.util.Random().nextInt(0x10000).toString(16).padStart(4, '0')
+
     override fun onEvent(json: String, data: ByteArray?) {
         screen?.onEvent(json, data)
+    }
+
+    /**
+     * Announces this screen (once for the process; again only when its name changes), under a service name of its own
+     * for this start; it tries again after 2 s if registering fails.
+     */
+    fun advertise(context: android.content.Context, name: String, port: Int, fingerprint: String, attempt: Int = 0) {
+        val key = "$name:$port"
+        if (attempt == 0 && announcing == key && announced != null) return
+        val nsd = context.getSystemService(NsdManager::class.java)
+        announced?.let { runCatching { nsd.unregisterService(it) } }
+        announcing = key
+        // A name of its own for this start (Android keeps an earlier start's registration and refuses the same name
+        // again, without saying so); computers show the name inside the announcement, not this one.
+        val shown = "$name ($tag)"
+        val info = NsdServiceInfo().apply {
+            serviceName = shown
+            serviceType = "_odp-receiver._tcp"
+            this.port = port
+            setAttribute("v", "0.1")
+            setAttribute("fp", fingerprint)
+            setAttribute("name", name)
+            setAttribute("role", "receiver")
+        }
+        val listener = object : NsdManager.RegistrationListener {
+            override fun onServiceRegistered(s: NsdServiceInfo) {
+                android.util.Log.i("OmninputScreen", "announced as ${s.serviceName} on port $port")
+            }
+            override fun onRegistrationFailed(s: NsdServiceInfo, code: Int) {
+                android.util.Log.w("OmninputScreen", "announcing as $shown failed ($code)")
+                announced = null
+                if (attempt < 3) android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({ advertise(context, name, port, fingerprint, attempt + 1) }, 2000)
+            }
+            override fun onServiceUnregistered(s: NsdServiceInfo) {}
+            override fun onUnregistrationFailed(s: NsdServiceInfo, code: Int) {}
+        }
+        announced = listener
+        runCatching { nsd.registerService(info, NsdManager.PROTOCOL_DNS_SD, listener) }
     }
 }
 
@@ -101,33 +143,12 @@ class MainActivity : Activity(), OdpListener {
         showWaiting(null)
     }
 
-    private var advertised: NsdManager.RegistrationListener? = null
-
     /** Computers on the network find this screen (odp L0: DNS-SD `_odp-receiver._tcp`) for Add a screen. */
     private fun advertise(name: String) {
-        val nsd = getSystemService(NsdManager::class.java)
-        advertised?.let { runCatching { nsd.unregisterService(it) } }
-        val info = NsdServiceInfo().apply {
-            serviceName = name
-            serviceType = "_odp-receiver._tcp"
-            port = this@MainActivity.port
-            setAttribute("v", "0.1")
-            setAttribute("fp", fingerprint)
-            setAttribute("name", name)
-            setAttribute("role", "receiver")
-        }
-        val listener = object : NsdManager.RegistrationListener {
-            override fun onServiceRegistered(s: NsdServiceInfo) {}
-            override fun onRegistrationFailed(s: NsdServiceInfo, code: Int) {}
-            override fun onServiceUnregistered(s: NsdServiceInfo) {}
-            override fun onUnregistrationFailed(s: NsdServiceInfo, code: Int) {}
-        }
-        advertised = listener
-        runCatching { nsd.registerService(info, NsdManager.PROTOCOL_DNS_SD, listener) }
+        Receiver.advertise(applicationContext, name, port, fingerprint)
     }
 
     override fun onDestroy() {
-        advertised?.let { runCatching { getSystemService(NsdManager::class.java).unregisterService(it) } }
         if (Receiver.screen === this) Receiver.screen = null
         super.onDestroy()
     }
