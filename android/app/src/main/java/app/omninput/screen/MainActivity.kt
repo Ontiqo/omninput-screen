@@ -94,6 +94,15 @@ class MainActivity : Activity(), OdpListener {
     private var port = 0
     private var fingerprint = ""
     private var problemShown = false
+    /** A meeting room's screen (kept in the app's settings). */
+    private var room = false
+
+    private fun setRoom(on: Boolean) {
+        room = on
+        getSharedPreferences("screen", MODE_PRIVATE).edit().putBoolean("room", on).apply()
+        Odp.room(handle, on)
+        waiting.room(on)
+    }
 
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
@@ -128,6 +137,7 @@ class MainActivity : Activity(), OdpListener {
         fingerprint = info.getString("fingerprint")
         waiting.name(info.getString("name"))
         advertise(info.getString("name"))
+        if (getSharedPreferences("screen", MODE_PRIVATE).getBoolean("room", false)) setRoom(true)
         showWaiting(null)
     }
 
@@ -195,7 +205,10 @@ class MainActivity : Activity(), OdpListener {
             "pin" -> if (showing == null) showWaiting(e.optString("pin").takeIf { !e.isNull("pin") })
             "paired" -> if (showing == null) showWaiting(null)
             // Before it starts, the reason it couldn't.
-            "problem" -> if (handle == 0L) { problemShown = true; waiting.problem("Couldn't start listening for computers: ${e.optString("text")}.") }
+            "problem" -> {
+                android.util.Log.w("OmninputScreen", e.optString("text"))
+                if (handle == 0L) { problemShown = true; waiting.problem("Couldn't start listening for computers: ${e.optString("text")}.") }
+            }
             "started" -> {
                 // A cast shows even when another app is in front (a film from Cinema, the home screen).
                 startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT))
@@ -276,9 +289,10 @@ class MainActivity : Activity(), OdpListener {
 
     override fun onKeyDown(code: Int, event: KeyEvent): Boolean {
         if (showing == null) {
-            // OK on the remote opens pairing (a PIN on screen).
+            // OK on the remote opens pairing (a PIN on screen) when it's let go; held, it makes this screen a meeting
+            // room's, or not.
             if (code == KeyEvent.KEYCODE_DPAD_CENTER || code == KeyEvent.KEYCODE_ENTER) {
-                Odp.pairing(handle, true)
+                if (event.repeatCount == 0) event.startTracking()
                 return true
             }
             return super.onKeyDown(code, event)
@@ -288,8 +302,22 @@ class MainActivity : Activity(), OdpListener {
         return true
     }
 
+    override fun onKeyLongPress(code: Int, event: KeyEvent): Boolean {
+        if (showing == null && (code == KeyEvent.KEYCODE_DPAD_CENTER || code == KeyEvent.KEYCODE_ENTER)) {
+            setRoom(!room)
+            return true
+        }
+        return super.onKeyLongPress(code, event)
+    }
+
     override fun onKeyUp(code: Int, event: KeyEvent): Boolean {
-        if (showing == null) return super.onKeyUp(code, event)
+        if (showing == null) {
+            if ((code == KeyEvent.KEYCODE_DPAD_CENTER || code == KeyEvent.KEYCODE_ENTER) && event.isTracking && !event.isCanceled && !event.isLongPress) {
+                Odp.pairing(handle, true)
+                return true
+            }
+            return super.onKeyUp(code, event)
+        }
         val usage = Keys.usage(code) ?: return super.onKeyUp(code, event)
         Odp.key(handle, usage, false, Keys.modifiers(event))
         return true

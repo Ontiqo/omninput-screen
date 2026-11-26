@@ -26,6 +26,8 @@ import android.widget.TextView
 class Resting(context: Context) : FrameLayout(context) {
     private val k = resources.displayMetrics.widthPixels / 1280f
     private val name = text(84f, bold = true).apply { letterSpacing = -0.02f }
+    private val lead = text(22f, color = MUTED).apply { text = "This screen is" }
+    private var isRoom = false
     private val stepTwo = text(22f)
     // The PIN on one line, as large as the card takes.
     private val pin = text(52f, bold = true, color = GREEN).apply { letterSpacing = 0.04f; isSingleLine = true; visibility = GONE }
@@ -50,7 +52,7 @@ class Resting(context: Context) : FrameLayout(context) {
         })
         val heading = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            addView(text(22f, color = MUTED).apply { text = "This screen is" })
+            addView(lead)
             addView(name)
             addView(problem)
         }
@@ -92,7 +94,14 @@ class Resting(context: Context) : FrameLayout(context) {
             pin.text = "${pinCode.take(3)} ${pinCode.drop(3)}"
             pin.visibility = VISIBLE
         }
-        footer.text = html(if (address.isEmpty()) "Press <b>OK</b> for a PIN" else "Not listed? Add it by address: <b>${esc(address)}</b>")
+        val hold = if (isRoom) "Hold <b>OK</b> to stop being a meeting room" else "Hold <b>OK</b> to make this a meeting room's screen"
+        footer.text = html(if (address.isEmpty()) hold else "Not listed? Add it by address: <b>${esc(address)}</b> · $hold")
+    }
+
+    /** A meeting room's screen: anyone in the room can show their screen with the PIN, which always shows. */
+    fun room(on: Boolean) {
+        isRoom = on
+        lead.text = if (on) "Meeting room" else "This screen is"
     }
 
     /** Why this screen can't be reached (it isn't listening). */

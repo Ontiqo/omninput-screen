@@ -15,6 +15,8 @@ object Odp {
     /** Starts listening; returns the handle for the other calls (0 if every port is taken). */
     @JvmStatic external fun start(dir: String, name: String, caps: String, kiosk: Boolean, listener: OdpListener): Long
     @JvmStatic external fun pairing(handle: Long, open: Boolean)
+    /** A meeting room's screen: a PIN always showing, each computer forgotten when it leaves. */
+    @JvmStatic external fun room(handle: Long, on: Boolean)
     /** A key, as a USB HID usage (page 7) with its modifiers. */
     @JvmStatic external fun key(handle: Long, usage: Int, down: Boolean, modifiers: Int)
     @JvmStatic external fun pointer(handle: Long, x: Int, y: Int, buttons: Int, wheel: Short)
