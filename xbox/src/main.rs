@@ -29,6 +29,8 @@ struct App {
     /// The computer showing now (its slot), and whether the decoder needs a key frame.
     showing: Option<u32>,
     drawn_rest: Option<Instant>,
+    /// The DNS-SD registration (kept while the app runs).
+    _announced: Option<windows::Networking::Sockets::StreamSocketListener>,
 }
 
 fn data_dir() -> std::path::PathBuf {
@@ -47,6 +49,30 @@ fn device_name() -> String {
         .ok()
         .filter(|n| !n.trim().is_empty())
         .unwrap_or_else(|| "Xbox".into())
+}
+
+/// Computers find the console on the network (DNS-SD `_odp-receiver._tcp`, as the TV apps announce themselves): its
+/// name, port and fingerprint (`fp`), through Windows' own DNS-SD. The registration lasts while the result lives.
+fn announce(name: &str, port: u16, fingerprint: &str) -> windows::core::Result<windows::Networking::Sockets::StreamSocketListener> {
+    use windows::core::HSTRING;
+    use windows::Networking::Connectivity::NetworkInformation;
+    use windows::Networking::{HostName, HostNameType};
+    let host = NetworkInformation::GetHostNames()?
+        .into_iter()
+        .find(|h| h.Type().ok() == Some(HostNameType::DomainName))
+        .and_then(|h| h.CanonicalName().ok())
+        .map(|n| n.to_string())
+        .unwrap_or_else(|| "xbox".into());
+    let host = if host.contains('.') { host } else { format!("{host}.local") };
+    let instance = windows::Networking::ServiceDiscovery::Dnssd::DnssdServiceInstance::Create(&HSTRING::from(format!("{name}._odp-receiver._tcp.local")), &HostName::CreateHostName(&HSTRING::from(host))?, port)?;
+    let txt = instance.TextAttributes()?;
+    txt.Insert(&HSTRING::from("name"), &HSTRING::from(name))?;
+    txt.Insert(&HSTRING::from("fp"), &HSTRING::from(fingerprint))?;
+    // DNS-SD registers against a listener of the app's; the receiver itself listens on `port`.
+    let listener = windows::Networking::Sockets::StreamSocketListener::new()?;
+    listener.BindServiceNameAsync(&HSTRING::new())?.get()?;
+    instance.RegisterStreamSocketListenerAsync(&listener)?.get()?;
+    Ok(listener)
 }
 
 /// This console's address on the network (where computers can add it by hand).
@@ -100,12 +126,13 @@ impl App {
         })?;
         let address = local_ip().map(|ip| format!("{ip}:{}", receiver.port())).unwrap_or_default();
         let name = receiver.name();
+        let announced = announce(&name, receiver.port(), &receiver.fingerprint()).map_err(|e| eprintln!("announce: {e}")).ok();
         let sound = audio::Sound::new().map_err(|e| eprintln!("{e}")).ok();
         // Checks: --pair opens pairing at once (no controller to press A with).
         if std::env::args().any(|a| a == "--pair") {
             receiver.pairing(true);
         }
-        Ok(App { receiver, events, video, sound, pad: pad::Pad::default(), name, pin: None, address, problem: None, showing: None, drawn_rest: None })
+        Ok(App { receiver, events, video, sound, pad: pad::Pad::default(), name, pin: None, address, problem: None, showing: None, drawn_rest: None, _announced: announced })
     }
 
     /// One turn: what the receiver said, the controller, and the picture. Returns quickly.

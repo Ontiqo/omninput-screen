@@ -22,6 +22,7 @@ windows = { version = "0.61", features = [
     "Gaming_Input",
     "Graphics_Display",
     "Networking",
+    "Networking_Connectivity",
     "Networking_ServiceDiscovery_Dnssd",
     "Networking_Sockets",
     "Security_ExchangeActiveSyncProvisioning",
