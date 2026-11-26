@@ -45,6 +45,48 @@ impl Pad {
     }
 }
 
+/// Windows' controller buttons and ODP's (`odp::input::pad`).
+const PAD_BUTTONS: [(GamepadButtons, u16); 14] = [
+    (GamepadButtons::A, odp::input::pad::A),
+    (GamepadButtons::B, odp::input::pad::B),
+    (GamepadButtons::X, odp::input::pad::X),
+    (GamepadButtons::Y, odp::input::pad::Y),
+    (GamepadButtons::LeftShoulder, odp::input::pad::LEFT_SHOULDER),
+    (GamepadButtons::RightShoulder, odp::input::pad::RIGHT_SHOULDER),
+    (GamepadButtons::View, odp::input::pad::VIEW),
+    (GamepadButtons::Menu, odp::input::pad::MENU),
+    (GamepadButtons::LeftThumbstick, odp::input::pad::LEFT_STICK),
+    (GamepadButtons::RightThumbstick, odp::input::pad::RIGHT_STICK),
+    (GamepadButtons::DPadUp, odp::input::pad::UP),
+    (GamepadButtons::DPadDown, odp::input::pad::DOWN),
+    (GamepadButtons::DPadLeft, odp::input::pad::LEFT),
+    (GamepadButtons::DPadRight, odp::input::pad::RIGHT),
+];
+
+/// Every controller's whole state now (up to four), for a computer that takes them as controllers (ODP 1.1).
+pub fn states() -> Vec<odp::input::Pad> {
+    let Ok(all) = Gamepad::Gamepads() else { return Vec::new() };
+    let n = all.Size().unwrap_or(0).min(4);
+    (0..n)
+        .filter_map(|i| {
+            let r = all.GetAt(i).ok()?.GetCurrentReading().ok()?;
+            let axis = |v: f64| (v.clamp(-1.0, 1.0) * 32767.0) as i16;
+            let trigger = |v: f64| (v.clamp(0.0, 1.0) * 255.0) as u8;
+            let buttons = PAD_BUTTONS.iter().filter(|(b, _)| r.Buttons.0 & b.0 != 0).fold(0u16, |acc, (_, bit)| acc | bit);
+            Some(odp::input::Pad {
+                index: i as u8,
+                buttons,
+                lt: trigger(r.LeftTrigger),
+                rt: trigger(r.RightTrigger),
+                lx: axis(r.LeftThumbstickX),
+                ly: axis(r.LeftThumbstickY),
+                rx: axis(r.RightThumbstickX),
+                ry: axis(r.RightThumbstickY),
+            })
+        })
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

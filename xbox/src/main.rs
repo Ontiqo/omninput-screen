@@ -104,6 +104,8 @@ impl App {
             display: Some(odp::control::Display { w: video.size.0, h: video.size.1, refresh: vec![60], ..Default::default() }),
             audio_channels: 2,
             keyboard: true,
+            // Its controllers go as controllers to a computer that takes them (ODP 1.1), else as keys.
+            controllers: 4,
             ..Default::default()
         };
         let (tx, events) = mpsc::channel();
@@ -186,7 +188,17 @@ impl App {
                 break;
             }
         }
+        // Showing a computer that takes game controllers: they go as controllers (each change, repeated by the library).
+        let as_controllers = self.showing.is_some() && self.receiver.controllers_taken();
+        if as_controllers {
+            for p in pad::states() {
+                self.receiver.pad(p);
+            }
+        }
         for (usage, down) in self.pad.changes() {
+            if as_controllers {
+                continue;
+            }
             if self.showing.is_some() {
                 self.receiver.key(usage, down, 0);
             } else if usage == 0x28 && down {
