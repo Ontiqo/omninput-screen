@@ -15,21 +15,59 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
 
 func nowUs() -> Int64 { Int64(Date().timeIntervalSince1970 * 1_000_000) }
 
-/// The screen: says how to cast here while nothing shows, shows a computer's screen while it casts, and sends the
-/// remote's buttons (and a keyboard's keys) back to it.
+/// One computer showing here (a receiver slot): its own display layer in its tile of the screen. The picture keeps
+/// its shape (fitted), or on a screen of a wall its part (`region`, fractions) fills the tile, the rest clipped.
+final class Tile {
+    let slot: UInt32
+    let view = UIView()
+    let video = AVSampleBufferDisplayLayer()
+    let h264 = H264()
+    var region: CGRect?
+    var delays: [Int64] = []
+    var reported = Date()
+
+    init(slot: UInt32, timebase: CMTimebase?) {
+        self.slot = slot
+        view.clipsToBounds = true
+        video.videoGravity = .resizeAspect
+        video.controlTimebase = timebase
+        view.layer.addSublayer(video)
+    }
+
+    func layout() {
+        let b = view.bounds
+        if let r = region {
+            let w = b.width / r.width, h = b.height / r.height
+            video.frame = CGRect(x: -r.minX * w, y: -r.minY * h, width: w, height: h)
+            video.videoGravity = .resize
+        } else {
+            video.frame = b
+            video.videoGravity = .resizeAspect
+        }
+    }
+}
+
+/// The screen: says how to cast here while nothing shows, shows the computers casting here (side by side when there
+/// are several), and sends the remote's buttons (and a keyboard's keys) back to the one it controls.
 final class ScreenController: UIViewController {
     private var receiver: OpaquePointer?
-    private let video = AVSampleBufferDisplayLayer()
-    private let h264 = H264()
     private let waiting = Resting()
-    private var showing: String?
-    /// A screen of a wall: the part of the picture it shows (fractions), or nil for all of it.
-    private var region: CGRect?
+    /// The computers showing here, in the order they started.
+    private var tiles: [Tile] = []
+    /// The same by slot, for frames on their queue.
+    private var bySlot: [UInt32: Tile] = [:]
+    private let slotsLock = NSLock()
+    /// The slot the remote controls and whose sound plays.
+    private var focused: UInt32 = 0
+    private var showing: Bool { !tiles.isEmpty }
+    private let stage = UIView()
+    /// A meeting room's code, kept in a corner while someone shows their screen.
+    private let code = UILabel()
+    private var pin: String?
+    private var timebase: CMTimebase?
     private var sound: Sound?
     private var port = 0
-    private var delays: [Int64] = []
-    private var reported = Date()
-    /// Frames go to the layer in order, off the main thread.
+    /// Frames go to the layers in order, off the main thread.
     private let frames = DispatchQueue(label: "frames")
 
     override func viewDidLoad() {
@@ -42,36 +80,68 @@ final class ScreenController: UIViewController {
             view.addGestureRecognizer(g)
         }
         view.backgroundColor = .black
-        video.videoGravity = .resizeAspect
-        // The layer's clock is this computer's, in microseconds since 1970, so frames show at their time.
-        var timebase: CMTimebase?
+        // The layers' clock is this computer's, in microseconds since 1970, so frames show at their time.
         CMTimebaseCreateWithSourceClock(allocator: nil, sourceClock: CMClockGetHostTimeClock(), timebaseOut: &timebase)
         if let timebase {
             CMTimebaseSetTime(timebase, time: CMTime(value: nowUs(), timescale: 1_000_000))
             CMTimebaseSetRate(timebase, rate: 1)
-            video.controlTimebase = timebase
         }
-        view.layer.addSublayer(video)
-
+        view.addSubview(stage)
         view.addSubview(waiting)
+        code.textColor = UIColor(red: 0xE9 / 255, green: 0xF1 / 255, blue: 0xF5 / 255, alpha: 1)
+        code.font = .systemFont(ofSize: 30, weight: .medium)
+        code.textAlignment = .center
+        code.backgroundColor = UIColor(red: 18 / 255, green: 28 / 255, blue: 37 / 255, alpha: 0.82)
+        code.layer.cornerRadius = 16
+        code.clipsToBounds = true
+        code.isHidden = true
+        view.addSubview(code)
         start()
     }
 
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
-        // A wall's part: the picture made as much larger as the part is smaller, moved so the part fills the screen
-        // (the view clips the rest); otherwise all of it, fitted.
-        if let r = region {
-            let b = view.bounds
-            let w = b.width / r.width, h = b.height / r.height
-            video.frame = CGRect(x: -r.minX * w, y: -r.minY * h, width: w, height: h)
-            video.videoGravity = .resize
-        } else {
-            video.frame = view.bounds
-            video.videoGravity = .resizeAspect
-        }
         view.layer.masksToBounds = true
+        stage.frame = view.bounds
         waiting.frame = view.bounds
+        arrange()
+        let size = code.intrinsicContentSize
+        code.frame = CGRect(x: view.bounds.width - size.width - 48 - 60, y: view.bounds.height - size.height - 24 - 60, width: size.width + 48, height: size.height + 24)
+    }
+
+    /// The tiles side by side, as the computers' viewers lay them out: columns first, then rows; a thin frame round
+    /// the one the remote controls when there are several.
+    private func arrange() {
+        let n = tiles.count
+        guard n > 0 else { return }
+        let cols = Int(Double(n).squareRoot().rounded(.up))
+        let rows = (n + cols - 1) / cols
+        let b = stage.bounds
+        let (cw, ch) = (b.width / CGFloat(cols), b.height / CGFloat(rows))
+        if CommandLine.arguments.contains("-OpenPairing") { NSLog("odp tiles %d focused %d: %@", n, focused, tiles.map { "\($0.slot)" }.joined(separator: ",")) }
+        for (i, t) in tiles.enumerated() {
+            t.view.frame = CGRect(x: CGFloat(i % cols) * cw, y: CGFloat(i / cols) * ch, width: cw, height: ch)
+            t.view.layer.borderWidth = n > 1 && t.slot == focused ? 4 : 0
+            t.view.layer.borderColor = UIColor(red: 0x15 / 255, green: 0xC9 / 255, blue: 0x8F / 255, alpha: 1).cgColor
+            t.layout()
+        }
+    }
+
+    /// The remote (and the sound) go to this computer's tile.
+    private func setFocus(_ slot: UInt32) {
+        if slot != focused {
+            sound?.stop()
+            sound = nil
+        }
+        focused = slot
+        if slot != 0 { odp_receiver_focus(receiver, slot) }
+    }
+
+    /// The room's code in its corner: a meeting room, with a computer showing.
+    private func showCode() {
+        if let p = pin { code.text = "Room code  \(p.prefix(3)) \(p.dropFirst(3))" }
+        code.isHidden = !(room && showing && pin != nil)
+        view.setNeedsLayout()
     }
 
     private func start() {
@@ -172,9 +242,12 @@ final class ScreenController: UIViewController {
 
     private func event(_ e: [String: Any], _ data: Data?) {
         guard let t = e["t"] as? String else { return }
+        let slot = UInt32(e["slot"] as? Int ?? 0)
         if t == "audio", let data {
             let at = e["play_at_us"] as? Int64 ?? 0
             DispatchQueue.main.async {
+                // With several computers showing, the focused one's sound.
+                guard slot == self.focused else { return }
                 if self.sound == nil { self.sound = Sound() }
                 self.sound?.push(data, playAtUs: at)
             }
@@ -183,26 +256,30 @@ final class ScreenController: UIViewController {
         if t == "frame", let data {
             let showAt = e["show_at_us"] as? Int64 ?? 0
             let captured = e["captured_us"] as? Int64 ?? 0
-            frames.async { self.enqueue(data, showAt: showAt, captured: captured) }
+            slotsLock.lock()
+            let tile = bySlot[slot]
+            slotsLock.unlock()
+            guard let tile else { return }
+            frames.async { self.enqueue(tile, data, showAt: showAt, captured: captured) }
             return
         }
         DispatchQueue.main.async { self.handle(t, e) }
     }
 
-    private func enqueue(_ au: Data, showAt: Int64, captured: Int64) {
-        if video.status == .failed {
-            video.flush()
-            odp_receiver_decoder_failed(receiver)
+    private func enqueue(_ tile: Tile, _ au: Data, showAt: Int64, captured: Int64) {
+        if tile.video.status == .failed {
+            tile.video.flush()
+            odp_receiver_decoder_failed(receiver, tile.slot)
         }
-        guard let sb = h264.sample(au, ptsUs: showAt > 0 ? showAt : nowUs(), immediately: showAt == 0) else { return }
-        video.enqueue(sb)
+        guard let sb = tile.h264.sample(au, ptsUs: showAt > 0 ? showAt : nowUs(), immediately: showAt == 0) else { return }
+        tile.video.enqueue(sb)
         // Every 5 s, the median delay from capture to the display layer (odp sync.latency).
         if captured > 0 {
-            delays.append(nowUs() - captured)
-            if delays.count > 300 { delays.removeFirst(150) }
-            if Date().timeIntervalSince(reported) >= 5, delays.count >= 10 {
-                odp_receiver_latency(receiver, delays.sorted()[delays.count / 2])
-                reported = Date()
+            tile.delays.append(nowUs() - captured)
+            if tile.delays.count > 300 { tile.delays.removeFirst(150) }
+            if Date().timeIntervalSince(tile.reported) >= 5, tile.delays.count >= 10 {
+                odp_receiver_latency(receiver, tile.slot, tile.delays.sorted()[tile.delays.count / 2])
+                tile.reported = Date()
             }
         }
     }
@@ -211,36 +288,60 @@ final class ScreenController: UIViewController {
         switch t {
         case "pin":
             if CommandLine.arguments.contains("-OpenPairing"), let pin = e["pin"] as? String { NSLog("odp pin %@", pin) }
-            if showing == nil { showWaiting(pin: e["pin"] as? String) }
+            pin = e["pin"] as? String
+            showCode()
+            if !showing { showWaiting(pin: pin) }
         case "paired":
             keepFiles()
-            if showing == nil { showWaiting(pin: nil) }
+            if !showing { showWaiting(pin: nil) }
         case "problem":
             // Before it starts, the reason it couldn't.
             if receiver == nil, let text = e["text"] as? String { waiting.showProblem("Couldn't start listening for computers: \(text).") }
         case "started":
-            showing = e["host"] as? String
             waiting.isHidden = true
-            // A screen of a wall: only its part of the picture (each 0..65535), enlarged to fill the screen.
-            if let r = e["region"] as? [String: Any], let x = r["x"] as? Double, let y = r["y"] as? Double, let w = r["w"] as? Double, let h = r["h"] as? Double, w > 0, h > 0 {
-                region = CGRect(x: x / 65535, y: y / 65535, width: w / 65535, height: h / 65535)
+            let slot = UInt32(e["slot"] as? Int ?? 0)
+            // A computer starting again keeps its tile; a new one gets the next (and the remote, as the receiver
+            // gives it).
+            let tile: Tile
+            if let t = bySlot[slot] {
+                tile = t
             } else {
-                region = nil
+                tile = Tile(slot: slot, timebase: timebase)
+                tiles.append(tile)
+                slotsLock.lock()
+                bySlot[slot] = tile
+                slotsLock.unlock()
+                stage.addSubview(tile.view)
             }
-            view.setNeedsLayout()
+            setFocus(slot)
+            // A screen of a wall: only its part of the picture (each 0..65535), enlarged to fill the tile.
+            if let r = e["region"] as? [String: Any], let x = r["x"] as? Double, let y = r["y"] as? Double, let w = r["w"] as? Double, let h = r["h"] as? Double, w > 0, h > 0 {
+                tile.region = CGRect(x: x / 65535, y: y / 65535, width: w / 65535, height: h / 65535)
+            } else {
+                tile.region = nil
+            }
+            arrange()
+            showCode()
             reportOutput()
-            frames.async { self.video.flush() }
+            frames.async { tile.video.flush() }
             // The first frame decoded is a key frame.
-            odp_receiver_decoder_failed(receiver)
+            odp_receiver_decoder_failed(receiver, slot)
         case "stopped":
-            showing = nil
-            sound?.stop()
-            sound = nil
-            frames.async { self.video.flushAndRemoveImage() }
-            showWaiting(pin: nil)
+            let slot = UInt32(e["slot"] as? Int ?? 0)
+            guard let tile = bySlot[slot] else { return }
+            slotsLock.lock()
+            bySlot[slot] = nil
+            slotsLock.unlock()
+            tiles.removeAll { $0 === tile }
+            frames.async { tile.video.flushAndRemoveImage() }
+            tile.view.removeFromSuperview()
+            if focused == slot { setFocus(tiles.last?.slot ?? 0) }
+            arrange()
+            showCode()
+            if !showing { showWaiting(pin: pin) }
         case "renamed":
             waiting.setName(e["name"] as? String ?? "Apple TV")
-            if showing == nil { showWaiting(pin: nil) }
+            if !showing { showWaiting(pin: nil) }
             keepFiles()
             advertise(e["name"] as? String ?? "Apple TV")
         case "cinema.open":
@@ -276,8 +377,8 @@ final class ScreenController: UIViewController {
     }
 
     @objc private func swiped(_ g: UISwipeGestureRecognizer) {
-        if CommandLine.arguments.contains("-OpenPairing") { NSLog("odp swipe %@ showing=%@", g.name ?? "", showing ?? "-") }
-        guard showing != nil, let key = g.name.flatMap({ UInt16($0) }) else { return }
+        if CommandLine.arguments.contains("-OpenPairing") { NSLog("odp swipe %@ showing=%d", g.name ?? "", tiles.count) }
+        guard showing, let key = g.name.flatMap({ UInt16($0) }) else { return }
         odp_receiver_key(receiver, key, true, 0)
         odp_receiver_key(receiver, key, false, 0)
     }
@@ -311,11 +412,27 @@ final class ScreenController: UIViewController {
         UserDefaults.standard.set(on, forKey: "room")
         odp_receiver_room(receiver, on)
         waiting.setRoom(on)
+        showCode()
     }
 
     override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
-        if CommandLine.arguments.contains("-OpenPairing") { NSLog("odp press %@ showing=%@", presses.map { "\($0.type.rawValue)" }.joined(separator: ","), showing ?? "-") }
-        guard showing != nil else {
+        if CommandLine.arguments.contains("-OpenPairing") { NSLog("odp press %@ showing=%d", presses.map { "\($0.type.rawValue)" }.joined(separator: ","), tiles.count) }
+        // Several computers showing: the centre button held moves the remote to the next one (pressed, it goes to the
+        // computer as usual, when it is let go).
+        if tiles.count > 1, presses.contains(where: { $0.type == .select }) {
+            selectWasHold = false
+            let hold = DispatchWorkItem { [weak self] in
+                guard let self, self.tiles.count > 1 else { return }
+                self.selectWasHold = true
+                let i = self.tiles.firstIndex { $0.slot == self.focused } ?? 0
+                self.setFocus(self.tiles[(i + 1) % self.tiles.count].slot)
+                self.arrange()
+            }
+            selectHeld = hold
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.8, execute: hold)
+            return
+        }
+        guard showing else {
             // Nothing showing: the centre button opens pairing (held: a meeting room); Menu leaves the app as usual.
             if presses.contains(where: { $0.type == .select }) {
                 selectWasHold = false
@@ -335,7 +452,16 @@ final class ScreenController: UIViewController {
     }
 
     override func pressesEnded(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
-        guard showing != nil else {
+        if tiles.count > 1, presses.contains(where: { $0.type == .select }) {
+            selectHeld?.cancel()
+            selectHeld = nil
+            if !selectWasHold {
+                odp_receiver_key(receiver, 0x28, true, 0)
+                odp_receiver_key(receiver, 0x28, false, 0)
+            }
+            return
+        }
+        guard showing else {
             if presses.contains(where: { $0.type == .select }) {
                 selectHeld?.cancel()
                 selectHeld = nil

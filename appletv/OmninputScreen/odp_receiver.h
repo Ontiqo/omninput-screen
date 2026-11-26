@@ -18,8 +18,11 @@ void odp_receiver_room(const OdpReceiver *r, bool on);
 void odp_receiver_output(const OdpReceiver *r, const char *device, const char *kind, int64_t reported_us);
 void odp_receiver_key(const OdpReceiver *r, uint16_t usage, bool down, uint8_t modifiers);
 void odp_receiver_pointer(const OdpReceiver *r, uint16_t x, uint16_t y, uint8_t buttons, int16_t wheel);
-void odp_receiver_decoder_failed(const OdpReceiver *r);
-void odp_receiver_latency(const OdpReceiver *r, int64_t video_us);
+/// Each computer showing here has its own slot (events carry `slot`): a split screen, one tile each.
+void odp_receiver_decoder_failed(const OdpReceiver *r, uint32_t slot);
+void odp_receiver_latency(const OdpReceiver *r, uint32_t slot, int64_t video_us);
+/// Which slot the remote and keyboard control (and whose sound plays).
+void odp_receiver_focus(const OdpReceiver *r, uint32_t slot);
 void odp_receiver_cinema_status(const OdpReceiver *r, int64_t position_ms, bool playing, const char *error);
 void odp_receiver_forget(const OdpReceiver *r, const char *id);
 /// `{port, fingerprint, name, hosts: [{id, name}]}`; free with odp_receiver_free_string.
