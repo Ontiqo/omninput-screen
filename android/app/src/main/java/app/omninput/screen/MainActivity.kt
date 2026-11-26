@@ -543,6 +543,11 @@ class MainActivity : Activity(), OdpListener {
             if (event.repeatCount == 0) event.startTracking()
             return true
         }
+        // A meeting room: Back held sends the presenter the remote controls away (pressed, it goes as usual).
+        if (code == KeyEvent.KEYCODE_BACK && showing && room) {
+            if (event.repeatCount == 0) event.startTracking()
+            return true
+        }
         if (!showing) return super.onKeyDown(code, event)
         val usage = Keys.usage(code) ?: return super.onKeyDown(code, event)
         Odp.key(handle, usage, true, Keys.modifiers(event))
@@ -556,6 +561,10 @@ class MainActivity : Activity(), OdpListener {
         }
         if (isOk(code) && tiles.size > 1) {
             focusNext()
+            return true
+        }
+        if (code == KeyEvent.KEYCODE_BACK && showing && room) {
+            if (focused != 0) Odp.end(handle, focused)
             return true
         }
         return super.onKeyLongPress(code, event)
@@ -572,6 +581,15 @@ class MainActivity : Activity(), OdpListener {
                         Odp.key(handle, usage, true, Keys.modifiers(event))
                         Odp.key(handle, usage, false, Keys.modifiers(event))
                     }
+                }
+            }
+            return true
+        }
+        if (code == KeyEvent.KEYCODE_BACK && showing && room) {
+            if (event.isTracking && !event.isCanceled && !event.isLongPress) {
+                Keys.usage(code)?.let { u ->
+                    Odp.key(handle, u, true, 0)
+                    Odp.key(handle, u, false, 0)
                 }
             }
             return true

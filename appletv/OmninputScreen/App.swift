@@ -546,6 +546,18 @@ final class ScreenController: UIViewController {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.8, execute: hold)
             return
         }
+        // A meeting room: Menu held sends the presenter the remote controls away (pressed, it goes as usual).
+        if room, showing, presses.contains(where: { $0.type == .menu }) {
+            menuWasHold = false
+            let hold = DispatchWorkItem { [weak self] in
+                guard let self, self.focused != 0 else { return }
+                self.menuWasHold = true
+                odp_receiver_end(self.receiver, self.focused)
+            }
+            menuHeld = hold
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.8, execute: hold)
+            return
+        }
         guard showing else {
             // Nothing showing: the centre button opens pairing (held: a meeting room); Menu leaves the app as usual.
             if presses.contains(where: { $0.type == .select }) {
@@ -565,7 +577,19 @@ final class ScreenController: UIViewController {
         for p in presses { if let u = usage(p) { odp_receiver_key(receiver, u, true, modifiers(p)) } }
     }
 
+    private var menuHeld: DispatchWorkItem?
+    private var menuWasHold = false
+
     override func pressesEnded(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
+        if room, showing, presses.contains(where: { $0.type == .menu }) {
+            menuHeld?.cancel()
+            menuHeld = nil
+            if !menuWasHold {
+                odp_receiver_key(receiver, 0x29, true, 0)
+                odp_receiver_key(receiver, 0x29, false, 0)
+            }
+            return
+        }
         if tiles.count > 1, presses.contains(where: { $0.type == .select }) {
             selectHeld?.cancel()
             selectHeld = nil
