@@ -6,12 +6,12 @@ import android.view.Surface
 import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.TimeUnit
 
-/** H.264 frames to the screen with the device's decoder, each shown at its time on the shared clock. */
-class Decoder(private val surface: Surface, w: Int, h: Int, private val failed: () -> Unit, private val measured: (Long) -> Unit, private val sized: (Int, Int) -> Unit) {
+/** H.264 or HEVC frames (`mime`) to the screen with the device's decoder, each shown at its time on the shared clock. */
+class Decoder(private val surface: Surface, w: Int, h: Int, mime: String, private val failed: () -> Unit, private val measured: (Long) -> Unit, private val sized: (Int, Int) -> Unit) {
     private class Frame(val data: ByteArray, val showAtUs: Long, val capturedUs: Long, val key: Boolean)
 
     private val frames = ArrayBlockingQueue<Frame>(30)
-    private val codec: MediaCodec = MediaCodec.createDecoderByType(MediaFormat.MIMETYPE_VIDEO_AVC)
+    private val codec: MediaCodec = MediaCodec.createDecoderByType(mime)
     @Volatile private var running = true
     private val feeder: Thread
     /** Presentation time → capture time, for the delay report. */
@@ -21,7 +21,7 @@ class Decoder(private val surface: Surface, w: Int, h: Int, private val failed: 
     private var lastPts = 0L
 
     init {
-        val format = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, w.coerceAtLeast(320), h.coerceAtLeast(240))
+        val format = MediaFormat.createVideoFormat(mime, w.coerceAtLeast(320), h.coerceAtLeast(240))
         // The host may change size mid-session: room up to 4K without a new decoder.
         format.setInteger(MediaFormat.KEY_MAX_WIDTH, 3840)
         format.setInteger(MediaFormat.KEY_MAX_HEIGHT, 2160)

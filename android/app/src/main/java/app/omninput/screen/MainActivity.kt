@@ -201,18 +201,28 @@ class MainActivity : Activity(), OdpListener {
     /** What this screen can do, for the host (`hello.caps`). */
     private fun caps(): JSONObject {
         val dm = resources.displayMetrics
-        // The largest picture this device's H.264 decoder takes (a 1080p box says so; at most 4K).
-        val decoder = android.media.MediaCodecList(android.media.MediaCodecList.REGULAR_CODECS).codecInfos
-            .filter { !it.isEncoder && it.supportedTypes.any { t -> t.equals("video/avc", true) } }
-            .mapNotNull { runCatching { it.getCapabilitiesForType("video/avc").videoCapabilities }.getOrNull() }
-            .maxByOrNull { it.supportedWidths.upper.toLong() * it.supportedHeights.upper }
-        val maxW = minOf(decoder?.supportedWidths?.upper ?: 1920, 3840)
-        val maxH = minOf(decoder?.supportedHeights?.upper ?: 1080, 2160)
+        // Each codec this device decodes: H.264 always; HEVC when it has a decoder for it, said to be in hardware or
+        // not (the host only chooses HEVC in hardware by itself). The largest picture each takes, at most 4K.
+        val decode = JSONArray()
+        for ((name, mime) in listOf("h264" to "video/avc", "hevc" to "video/hevc")) {
+            val infos = android.media.MediaCodecList(android.media.MediaCodecList.REGULAR_CODECS).codecInfos
+                .filter { !it.isEncoder && it.supportedTypes.any { t -> t.equals(mime, true) } }
+            if (infos.isEmpty() && name != "h264") continue
+            val hw = infos.any { i ->
+                if (android.os.Build.VERSION.SDK_INT >= 29) i.isHardwareAccelerated
+                else !i.name.startsWith("OMX.google.") && !i.name.startsWith("c2.android.")
+            }
+            val caps = infos.mapNotNull { runCatching { it.getCapabilitiesForType(mime).videoCapabilities }.getOrNull() }
+                .maxByOrNull { it.supportedWidths.upper.toLong() * it.supportedHeights.upper }
+            val maxW = minOf(caps?.supportedWidths?.upper ?: 1920, 3840)
+            val maxH = minOf(caps?.supportedHeights?.upper ?: 1080, 2160)
+            decode.put(JSONObject().put("codec", name).put("max_w", maxW).put("max_h", maxH).put("max_fps", 60).put("hw", hw || name == "h264"))
+        }
         val cinema = JSONArray()
         val widevine = UUID(-0x121074568629b532L, -0x5c37d8232ae2de13L)
         if (MediaDrm.isCryptoSchemeSupported(widevine)) cinema.put("widevine")
         return JSONObject()
-            .put("decode", JSONArray().put(JSONObject().put("codec", "h264").put("max_w", maxW).put("max_h", maxH).put("max_fps", 60).put("hw", true)))
+            .put("decode", decode)
             .put("display", JSONObject().put("w", dm.widthPixels).put("h", dm.heightPixels).put("refresh", JSONArray().put(refreshRate())))
             .put("audio_channels", 2)
             .put("keyboard", true)
@@ -282,7 +292,7 @@ class MainActivity : Activity(), OdpListener {
                     val f = { k: String -> o.optInt(k).toDouble() / 65535.0 }
                     doubleArrayOf(f("x"), f("y"), maxOf(f("w"), 0.01), maxOf(f("h"), 0.01))
                 }
-                tile.start(e.getInt("w"), e.getInt("h"))
+                tile.start(e.getInt("w"), e.getInt("h"), e.optString("codec", "h264"))
                 arrange()
                 showCode()
             }
@@ -360,15 +370,19 @@ class MainActivity : Activity(), OdpListener {
             cell.addView(frame, FrameLayout.LayoutParams(-1, -1))
         }
 
-        fun start(w: Int, h: Int) {
+        /** The codec its computer sends ("h264" or "hevc"). */
+        var codec = "h264"
+
+        fun start(w: Int, h: Int, codec: String = this.codec) {
             decoder?.stop()
             decoder = null
+            this.codec = codec
             size = w to h
             wanted = true
             fit()
             if (!ready) return
             decoder = try {
-                Decoder(surface.holder.surface, w, h, failed = { Odp.decoderFailed(handle, slot) }, measured = { Odp.latency(handle, slot, it) }, sized = { vw, vh -> main.post { size = vw to vh; fit() } })
+                Decoder(surface.holder.surface, w, h, if (codec == "hevc") "video/hevc" else "video/avc", failed = { Odp.decoderFailed(handle, slot) }, measured = { Odp.latency(handle, slot, it) }, sized = { vw, vh -> main.post { size = vw to vh; fit() } })
             } catch (e: Exception) {
                 null
             }
