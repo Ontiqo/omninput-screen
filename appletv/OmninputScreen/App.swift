@@ -23,6 +23,8 @@ final class ScreenController: UIViewController {
     private let h264 = H264()
     private let waiting = Resting()
     private var showing: String?
+    /// A screen of a wall: the part of the picture it shows (fractions), or nil for all of it.
+    private var region: CGRect?
     private var sound: Sound?
     private var port = 0
     private var delays: [Int64] = []
@@ -57,7 +59,18 @@ final class ScreenController: UIViewController {
 
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
-        video.frame = view.bounds
+        // A wall's part: the picture made as much larger as the part is smaller, moved so the part fills the screen
+        // (the view clips the rest); otherwise all of it, fitted.
+        if let r = region {
+            let b = view.bounds
+            let w = b.width / r.width, h = b.height / r.height
+            video.frame = CGRect(x: -r.minX * w, y: -r.minY * h, width: w, height: h)
+            video.videoGravity = .resize
+        } else {
+            video.frame = view.bounds
+            video.videoGravity = .resizeAspect
+        }
+        view.layer.masksToBounds = true
         waiting.frame = view.bounds
     }
 
@@ -208,6 +221,13 @@ final class ScreenController: UIViewController {
         case "started":
             showing = e["host"] as? String
             waiting.isHidden = true
+            // A screen of a wall: only its part of the picture (each 0..65535), enlarged to fill the screen.
+            if let r = e["region"] as? [String: Any], let x = r["x"] as? Double, let y = r["y"] as? Double, let w = r["w"] as? Double, let h = r["h"] as? Double, w > 0, h > 0 {
+                region = CGRect(x: x / 65535, y: y / 65535, width: w / 65535, height: h / 65535)
+            } else {
+                region = nil
+            }
+            view.setNeedsLayout()
             reportOutput()
             frames.async { self.video.flush() }
             // The first frame decoded is a key frame.

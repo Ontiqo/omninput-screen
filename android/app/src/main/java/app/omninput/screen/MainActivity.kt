@@ -244,10 +244,13 @@ class MainActivity : Activity(), OdpListener {
                 showing = e.getString("host")
                 waiting.visibility = View.GONE
                 reportOutput()
+                android.util.Log.i("OmninputScreen", "showing ${e.optString("host")} (${e.optInt("w")}x${e.optInt("h")}, part ${e.opt("region")})")
+                showRegion(e.optJSONObject("region"))
                 startDecoder(e.getInt("w"), e.getInt("h"))
             }
             "stopped" -> {
                 showing = null
+                showRegion(null)
                 stopDecoder()
                 sound?.stop()
                 sound = null
@@ -290,12 +293,40 @@ class MainActivity : Activity(), OdpListener {
     }
 
     /** The picture keeps the cast's shape: the largest w:h box that fits, centred (black bars around it). */
+    /** A screen of a wall: its part of the picture (x, y, w, h as fractions), or null for all of it. */
+    private var region: DoubleArray? = null
+
+    /**
+     * Sizes the video: the whole picture fitted to the screen, or a wall's part of it (`region`) enlarged to fill the
+     * screen: the surface made as much larger as the part is smaller and moved so the part is in view (the window
+     * clips the rest).
+     */
     private fun fit(w: Int, h: Int) {
         val root = surface.parent as View
         val (rw, rh) = root.width to root.height
+        surface.translationX = 0f
+        surface.translationY = 0f
+        region?.let { (x, y, fw, fh) ->
+            val sw = if (rw > 0) rw else resources.displayMetrics.widthPixels
+            val sh = if (rh > 0) rh else resources.displayMetrics.heightPixels
+            val lp = FrameLayout.LayoutParams((sw / fw).toInt(), (sh / fh).toInt(), Gravity.TOP or Gravity.START)
+            surface.translationX = (-x * lp.width).toFloat()
+            surface.translationY = (-y * lp.height).toFloat()
+            surface.layoutParams = lp
+            return
+        }
         if (rw == 0 || rh == 0 || w <= 0 || h <= 0) return
         val scale = minOf(rw.toFloat() / w, rh.toFloat() / h)
         surface.layoutParams = FrameLayout.LayoutParams((w * scale).toInt(), (h * scale).toInt(), Gravity.CENTER)
+    }
+
+    /** The part of the picture a wall's screen shows (`region`, each 0..65535), or null for all of it. */
+    private fun showRegion(r: JSONObject?) {
+        region = r?.let { o ->
+            val f = { k: String -> o.optInt(k).toDouble() / 65535.0 }
+            doubleArrayOf(f("x"), f("y"), maxOf(f("w"), 0.01), maxOf(f("h"), 0.01))
+        }
+        fit(0, 0)
     }
 
     private fun startDecoder(w: Int, h: Int) {
