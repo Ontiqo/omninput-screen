@@ -79,6 +79,27 @@ if CommandLine.arguments.count > 1, let bars = FileManager.default.contents(atPa
     check(d.map { $0.width > 0 && $0.height > 0 } ?? false, "their size is read from the stream (\(d.map { "\($0.width)x\($0.height)" } ?? "none"))")
 }
 
+// AV1: colour bars from SVT-AV1 (Tests/bars.av1.framed: key flag, length, temporal unit). The format and samples are
+// made without decoding (decoding needs an M3-class chip).
+let av1Path = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("bars.av1.framed").path
+if let clip = FileManager.default.contents(atPath: av1Path) {
+    let b = [UInt8](clip)
+    var samples = 0, at = 0
+    let h = H264()
+    h.av1 = true
+    while at + 5 <= b.count {
+        let n = Int(b[at + 1]) << 24 | Int(b[at + 2]) << 16 | Int(b[at + 3]) << 8 | Int(b[at + 4])
+        if h.sample(Data(b[(at + 5)..<(at + 5 + n)]), ptsUs: Int64(samples) * 33_333, immediately: false) != nil { samples += 1 }
+        at += 5 + n
+    }
+    let d = h.format.map { CMVideoFormatDescriptionGetDimensions($0) }
+    check(samples == 60, "the AV1 colour bars become \(samples) samples")
+    check(d.map { $0.width == 1280 && $0.height == 720 } ?? false, "AV1's size is read from its sequence header (\(d.map { "\($0.width)x\($0.height)" } ?? "none"))")
+    check(h.format.map { CMFormatDescriptionGetMediaSubType($0) == kCMVideoCodecType_AV1 } ?? false, "the format is AV1 with its av1C")
+} else {
+    check(false, "the AV1 clip is at \(av1Path)")
+}
+
 // HEVC: colour bars from a Windows computer's graphics card (Tests/bars.hevc.framed: key flag, length, access unit).
 let hevcPath = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("bars.hevc.framed").path
 if let clip = FileManager.default.contents(atPath: hevcPath) {

@@ -195,6 +195,10 @@ final class ScreenController: GCEventViewController {
         if VTIsHardwareDecodeSupported(kCMVideoCodecType_HEVC) {
             decode.append(["codec": "hevc", "max_w": uhd ? 3840 : 1920, "max_h": uhd ? 2160 : 1080, "max_fps": 60, "hw": true])
         }
+        // AV1 where the chip decodes it (iPhone 15 Pro and later, M3 Macs and iPads and later; no Apple TV yet).
+        if VTIsHardwareDecodeSupported(kCMVideoCodecType_AV1) {
+            decode.append(["codec": "av1", "max_w": uhd ? 3840 : 1920, "max_h": uhd ? 2160 : 1080, "max_fps": 60, "hw": true])
+        }
         let caps: [String: Any] = [
             "decode": decode,
             "display": ["w": Int(size.width), "h": Int(size.height), "refresh": [UIScreen.main.maximumFramesPerSecond]],
@@ -381,7 +385,8 @@ final class ScreenController: GCEventViewController {
             reportOutput()
             // Its codec (the computer chose it from this screen's list).
             let hevc = (e["codec"] as? String) == "hevc"
-            frames.async { tile.h264.hevc = hevc }
+            let av1 = (e["codec"] as? String) == "av1"
+            frames.async { tile.h264.hevc = hevc; tile.h264.av1 = av1 }
             frames.async { tile.video.flush() }
             // The first frame decoded is a key frame.
             odp_receiver_decoder_failed(receiver, slot)
