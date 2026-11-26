@@ -24,6 +24,10 @@ object Odp {
     @JvmStatic external fun pointer(handle: Long, x: Int, y: Int, buttons: Int, wheel: Short)
     @JvmStatic external fun decoderFailed(handle: Long, slot: Int)
     @JvmStatic external fun latency(handle: Long, slot: Int, videoUs: Long)
+    /** Fingers on the screen (0..65535 across the picture): ids, positions, states (0 down, 1 move, 2 up). */
+    @JvmStatic external fun touch(handle: Long, ids: IntArray, xs: IntArray, ys: IntArray, states: IntArray)
+    /** A stylus: where and how hard (0..65535), flags 1 in range, 2 tip, 4 button, 8 eraser. */
+    @JvmStatic external fun pen(handle: Long, x: Int, y: Int, pressure: Int, flags: Int)
     /** Which computer (slot) the remote and keyboard control, when several show here at once. */
     @JvmStatic external fun focus(handle: Long, slot: Int)
     @JvmStatic external fun cinemaStatus(handle: Long, positionMs: Long, playing: Boolean, error: String?)

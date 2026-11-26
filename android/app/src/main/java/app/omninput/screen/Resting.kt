@@ -20,14 +20,17 @@ import android.widget.TextView
 
 /**
  * What the screen shows while nothing is cast: clearly Omninput, this screen's name large enough to read across a
- * room, and exactly what to do on the computer (the design's "Resting screen on a TV"). Sizes follow the screen's
- * width (laid out for 1280 wide and scaled), so it looks the same on a 720p box, a 4K TV or a tablet.
+ * room, and exactly what to do on the computer (the design's "Resting screen on a TV"). Sizes follow the screen
+ * (laid out for 1280 by 720 and scaled to fit both ways), so it looks the same on a 720p box, a 4K TV, a tablet or a
+ * phone's wider screen.
  */
 class Resting(context: Context) : FrameLayout(context) {
-    private val k = resources.displayMetrics.widthPixels / 1280f
+    private val k = minOf(resources.displayMetrics.widthPixels / 1280f, resources.displayMetrics.heightPixels / 720f)
     private val name = text(84f, bold = true).apply { letterSpacing = -0.02f }
     private val lead = text(22f, color = MUTED).apply { text = "This screen is" }
     private var isRoom = false
+    /** A tablet or phone (no remote): "tap" and "touch and hold" instead of the OK button. */
+    var touch = false
     private val stepTwo = text(22f)
     // The PIN on one line, as large as the card takes.
     private val pin = text(52f, bold = true, color = GREEN).apply { letterSpacing = 0.04f; isSingleLine = true; visibility = GONE }
@@ -87,14 +90,16 @@ class Resting(context: Context) : FrameLayout(context) {
     fun show(pinCode: String?, address: String) {
         problem.visibility = GONE
         if (pinCode == null) {
-            stepTwo.text = html("Choose <b>${esc(screenName.ifEmpty { "this screen" })}</b>. Press <b>OK</b> here if it asks for a PIN.")
+            val ask = if (touch) "Tap the screen here if it asks for a PIN." else "Press <b>OK</b> here if it asks for a PIN."
+            stepTwo.text = html("Choose <b>${esc(screenName.ifEmpty { "this screen" })}</b>. $ask")
             pin.visibility = GONE
         } else {
             stepTwo.text = html("Type this PIN on the computer:")
             pin.text = "${pinCode.take(3)} ${pinCode.drop(3)}"
             pin.visibility = VISIBLE
         }
-        val hold = if (isRoom) "Hold <b>OK</b> to stop being a meeting room" else "Hold <b>OK</b> to make this a meeting room's screen"
+        val press = if (touch) "Touch and hold the screen" else "Hold <b>OK</b>"
+        val hold = if (isRoom) "$press to stop being a meeting room" else "$press to make this a meeting room's screen"
         footer.text = html(if (address.isEmpty()) hold else "Not listed? Add it by address: <b>${esc(address)}</b> · $hold")
     }
 

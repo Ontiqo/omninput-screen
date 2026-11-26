@@ -147,6 +147,7 @@ class MainActivity : Activity(), OdpListener {
         stage.addOnLayoutChangeListener { _, l, t, r, b, ol, ot, or_, ob -> if (r - l != or_ - ol || b - t != ob - ot) arrange() }
         root.addView(stage, FrameLayout.LayoutParams(-1, -1))
         waiting = Resting(this)
+        waiting.touch = touchDevice
         root.addView(waiting, FrameLayout.LayoutParams(-1, -1))
         // A meeting room's code stays in a corner while someone shows their screen, so the next person can join.
         val d = resources.displayMetrics.density
@@ -444,6 +445,92 @@ class MainActivity : Activity(), OdpListener {
         val p = pin
         code.visibility = if (room && showing && p != null) View.VISIBLE else View.GONE
         if (p != null) code.text = "Room code  ${p.take(3)} ${p.drop(3)}"
+    }
+
+    /** A tablet or phone: no remote, so taps and touches do what OK does on a TV, and fingers and a pen go back. */
+    private val touchDevice by lazy { !packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_LEANBACK) }
+
+    private val gestures by lazy {
+        android.view.GestureDetector(this, object : android.view.GestureDetector.SimpleOnGestureListener() {
+            override fun onDown(e: android.view.MotionEvent) = true
+            override fun onSingleTapUp(e: android.view.MotionEvent): Boolean {
+                Odp.pairing(handle, true)
+                return true
+            }
+            override fun onLongPress(e: android.view.MotionEvent) = setRoom(!room)
+        })
+    }
+
+    /** Where a tile's picture is on the screen (left, top, width, height). */
+    private fun pictureOf(t: Tile): IntArray {
+        val at = IntArray(2)
+        t.surface.getLocationOnScreen(at)
+        return intArrayOf(at[0], at[1], maxOf(1, (t.surface.width * t.surface.scaleX).toInt()), maxOf(1, (t.surface.height * t.surface.scaleY).toInt()))
+    }
+
+    private fun norm(v: Float, at: Int, n: Int) = (((v - at) / n).coerceIn(0f, 1f) * 65535).toInt()
+
+    override fun onTouchEvent(ev: android.view.MotionEvent): Boolean {
+        if (!showing) return gestures.onTouchEvent(ev) || super.onTouchEvent(ev)
+        // A finger on another computer's tile gives it the keyboard and the touch.
+        if (ev.actionMasked == android.view.MotionEvent.ACTION_DOWN && tiles.size > 1) {
+            tiles.firstOrNull { t -> pictureOf(t).let { r -> ev.rawX >= r[0] && ev.rawX < r[0] + r[2] && ev.rawY >= r[1] && ev.rawY < r[1] + r[3] } }?.let { t ->
+                if (t.slot != focused) {
+                    setFocus(t.slot)
+                    arrange()
+                }
+            }
+        }
+        val tile = bySlot[focused] ?: return true
+        val r = pictureOf(tile)
+        // The view's coordinates are the window's; the screen's offset makes them the screen's.
+        val (ox, oy) = ev.rawX - ev.x to ev.rawY - ev.y
+        val tool = ev.getToolType(0)
+        if (tool == android.view.MotionEvent.TOOL_TYPE_STYLUS || tool == android.view.MotionEvent.TOOL_TYPE_ERASER) {
+            sendPen(ev, ox, oy, r)
+            return true
+        }
+        val n = ev.pointerCount
+        val ids = IntArray(n)
+        val xs = IntArray(n)
+        val ys = IntArray(n)
+        val states = IntArray(n)
+        for (i in 0 until n) {
+            ids[i] = ev.getPointerId(i) and 0xFF
+            xs[i] = norm(ev.getX(i) + ox, r[0], r[2])
+            ys[i] = norm(ev.getY(i) + oy, r[1], r[3])
+            states[i] = when {
+                i == ev.actionIndex && (ev.actionMasked == android.view.MotionEvent.ACTION_DOWN || ev.actionMasked == android.view.MotionEvent.ACTION_POINTER_DOWN) -> 0
+                ev.actionMasked == android.view.MotionEvent.ACTION_CANCEL -> 2
+                i == ev.actionIndex && (ev.actionMasked == android.view.MotionEvent.ACTION_UP || ev.actionMasked == android.view.MotionEvent.ACTION_POINTER_UP) -> 2
+                else -> 1
+            }
+        }
+        Odp.touch(handle, ids, xs, ys, states)
+        return true
+    }
+
+    /** A stylus hovering over the screen. */
+    override fun onGenericMotionEvent(ev: android.view.MotionEvent): Boolean {
+        val tool = ev.getToolType(0)
+        if (showing && (tool == android.view.MotionEvent.TOOL_TYPE_STYLUS || tool == android.view.MotionEvent.TOOL_TYPE_ERASER) && ev.isFromSource(android.view.InputDevice.SOURCE_STYLUS)) {
+            val tile = bySlot[focused] ?: return true
+            sendPen(ev, ev.rawX - ev.x, ev.rawY - ev.y, pictureOf(tile))
+            return true
+        }
+        return super.onGenericMotionEvent(ev)
+    }
+
+    private fun sendPen(ev: android.view.MotionEvent, ox: Float, oy: Float, r: IntArray) {
+        val a = ev.actionMasked
+        val leaving = a == android.view.MotionEvent.ACTION_HOVER_EXIT
+        val tip = a == android.view.MotionEvent.ACTION_DOWN || a == android.view.MotionEvent.ACTION_MOVE
+        var flags = if (leaving) 0 else 1
+        if (tip) flags = flags or 2
+        if (ev.buttonState and (android.view.MotionEvent.BUTTON_STYLUS_PRIMARY or android.view.MotionEvent.BUTTON_SECONDARY) != 0) flags = flags or 4
+        if (ev.getToolType(0) == android.view.MotionEvent.TOOL_TYPE_ERASER) flags = flags or 8
+        val pressure = if (tip) (ev.pressure.coerceIn(0f, 1f) * 65535).toInt() else 0
+        Odp.pen(handle, norm(ev.x + ox, r[0], r[2]), norm(ev.y + oy, r[1], r[3]), pressure, flags)
     }
 
     private fun isOk(code: Int) = code == KeyEvent.KEYCODE_DPAD_CENTER || code == KeyEvent.KEYCODE_ENTER
