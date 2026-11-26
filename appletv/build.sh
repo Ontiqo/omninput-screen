@@ -5,6 +5,8 @@
 #                       provisioning profile in PROFILE (from Xcode, once an Apple ID is signed in): build/device/
 #   ./build.sh ios-sim  the same app for iPad and iPhone in the simulator: build/ios-sim/
 #   ./build.sh ios      an iPad or iPhone (arm64), signed as for device: build/ios/
+#   ./build.sh mac      the same app for a Mac (Mac Catalyst, sandboxed, for the Mac App Store), signed ad hoc for
+#                       a local try: build/mac/
 # ODP_DIR: the odp repository (default: beside this one).
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
@@ -22,22 +24,35 @@ case "$kind" in
     swift_target=$arch-apple-ios17.0-simulator; sdk=iphonesimulator; platform=iPhoneSimulator ;;
   ios)
     rust=aarch64-apple-ios; swift_target=arm64-apple-ios17.0; sdk=iphoneos; platform=iPhoneOS ;;
-  *) echo "usage: build.sh sim|device|ios-sim|ios"; exit 2 ;;
+  mac)
+    arch=$(uname -m); [ "$arch" = arm64 ] && rust=aarch64-apple-ios-macabi || rust=x86_64-apple-ios-macabi
+    swift_target=$arch-apple-ios17.0-macabi; sdk=macosx; platform=MacOSX ;;
+  *) echo "usage: build.sh sim|device|ios-sim|ios|mac"; exit 2 ;;
 esac
 cargo +nightly build -q -Z build-std=std,panic_abort --release --manifest-path "$odp/Cargo.toml" -p odp-receiver --target "$rust"
 out=$here/build/$kind; app=$out/OmninputScreen.app
 rm -rf "$out"; mkdir -p "$app"
-xcrun --sdk $sdk swiftc -O -target "$swift_target" -sdk "$(xcrun --sdk $sdk --show-sdk-path)" \
+# A Mac app keeps its program, settings and resources in Contents.
+contents=$app; [ "$kind" = mac ] && { contents=$app/Contents; mkdir -p "$contents/MacOS" "$contents/Resources"; }
+sdkpath=$(xcrun --sdk $sdk --show-sdk-path)
+# Mac Catalyst finds UIKit with the iOS support in the Mac's SDK.
+extra=(); [ "$kind" = mac ] && extra=(-Fsystem "$sdkpath/System/iOSSupport/System/Library/Frameworks" -I "$sdkpath/System/iOSSupport/usr/include" -L "$sdkpath/System/iOSSupport/usr/lib")
+xcrun --sdk $sdk swiftc -O -target "$swift_target" -sdk "$sdkpath" ${extra[@]+"${extra[@]}"} \
   -import-objc-header "$here/OmninputScreen/odp_receiver.h" \
   "$here"/OmninputScreen/*.swift \
   "$odp/target/$rust/release/libodp_receiver.a" \
-  -o "$app/OmninputScreen"
-# Apple TV (3), or iPhone and iPad (1, 2).
-case "$kind" in ios*) family='<integer>1</integer><integer>2</integer>' ;; *) family='<integer>3</integer>' ;; esac
-sed -e "s/__PLATFORM__/$platform/" -e "s|__FAMILY__|$family|" "$here/OmninputScreen/Info.plist" > "$app/Info.plist"
+  -o "$( [ "$kind" = mac ] && echo "$contents/MacOS" || echo "$app" )/OmninputScreen"
+# Apple TV (3), iPhone and iPad (1, 2), or a Mac (6, as iPad apps on a Mac).
+case "$kind" in ios*) family='<integer>1</integer><integer>2</integer>' ;; mac) family='<integer>2</integer><integer>6</integer>' ;; *) family='<integer>3</integer>' ;; esac
+sed -e "s/__PLATFORM__/$platform/" -e "s|__FAMILY__|$family|" "$here/OmninputScreen/Info.plist" > "$contents/Info.plist"
+if [ "$kind" = mac ]; then
+  /usr/libexec/PlistBuddy -c "Delete :LSRequiresIPhoneOS" -c "Delete :MinimumOSVersion" -c "Add :LSMinimumSystemVersion string 14.0"     -c "Add :LSApplicationCategoryType string public.app-category.utilities" "$contents/Info.plist" >/dev/null
+fi
 # The icon and top-shelf images (tools/make-appletv-assets.py), compiled and named in Info.plist (tvOS), or the
 # iPad and iPhone icon.
-if [ "${kind#ios}" = "$kind" ]; then
+if [ "$kind" = mac ]; then
+  : # the Mac's icon set is still to make
+elif [ "${kind#ios}" = "$kind" ]; then
   xcrun actool "$here/OmninputScreen/Assets.xcassets" --compile "$app" --platform $sdk --minimum-deployment-target 17.0   --app-icon "App Icon & Top Shelf Image" --target-device tv --output-partial-info-plist "$out/assets.plist" >/dev/null
   /usr/libexec/PlistBuddy -c "Merge $out/assets.plist" "$app/Info.plist" >/dev/null
 else
@@ -46,6 +61,18 @@ else
 fi
 if [ "$kind" = sim ] || [ "$kind" = ios-sim ]; then
   codesign -s - -f "$app"
+elif [ "$kind" = mac ]; then
+  # Sandboxed (as the Mac App Store asks): it listens for computers and talks to them on the network, nothing else.
+  cat > "$out/entitlements.plist" <<'PLIST'
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+  <key>com.apple.security.app-sandbox</key><true/>
+  <key>com.apple.security.network.server</key><true/>
+  <key>com.apple.security.network.client</key><true/>
+</dict></plist>
+PLIST
+  codesign -s "${SIGN_IDENTITY:--}" -f --entitlements "$out/entitlements.plist" "$app"
 else
   [ -n "${PROFILE:-}" ] || { echo "set PROFILE to the provisioning profile (.mobileprovision)"; exit 2; }
   cp "$PROFILE" "$app/embedded.mobileprovision"

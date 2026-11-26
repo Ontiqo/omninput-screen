@@ -88,14 +88,18 @@ final class Resting: UIView {
             pin.isHidden = false
         } else {
             let n = screenName.isEmpty ? "this screen" : screenName
-            #if os(iOS)
+            #if targetEnvironment(macCatalyst)
+            stepTwoText = "Choose **\(n)**. Click here if it asks for a PIN."
+            #elseif os(iOS)
             stepTwoText = "Choose **\(n)**. Tap the screen here if it asks for a PIN."
             #else
             stepTwoText = "Choose **\(n)**. Press the remote's centre here if it asks for a PIN."
             #endif
             pin.isHidden = true
         }
-        #if os(iOS)
+        #if targetEnvironment(macCatalyst)
+        let press = "Click and hold here"
+        #elseif os(iOS)
         let press = "Touch and hold the screen"
         #else
         let press = "Hold the remote's centre"

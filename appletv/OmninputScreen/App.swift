@@ -15,6 +15,22 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
 
 func nowUs() -> Int64 { Int64(Date().timeIntervalSince1970 * 1_000_000) }
 
+/// Check runs (`-OpenPairing`): a line to the system log and to odp-check.log in the app's temporary folder (readable
+/// where a sandboxed Mac app's output isn't).
+func checkLog(_ line: String) {
+    guard CommandLine.arguments.contains("-OpenPairing") else { return }
+    NSLog("%@", line)
+    let url = FileManager.default.temporaryDirectory.appendingPathComponent("odp-check.log")
+    let data = Data((line + "\n").utf8)
+    if let h = try? FileHandle(forWritingTo: url) {
+        h.seekToEndOfFile()
+        h.write(data)
+        try? h.close()
+    } else {
+        try? data.write(to: url)
+    }
+}
+
 /// One computer showing here (a receiver slot): its own display layer in its tile of the screen. The picture keeps
 /// its shape (fitted), or on a screen of a wall its part (`region`, fractions) fills the tile, the rest clipped.
 final class Tile {
@@ -90,6 +106,10 @@ final class ScreenController: UIViewController {
         hold.cancelsTouchesInView = false
         view.addGestureRecognizer(hold)
         view.isMultipleTouchEnabled = true
+        #if targetEnvironment(macCatalyst)
+        // A Mac: the mouse moving over the picture moves the computer's pointer.
+        view.addGestureRecognizer(UIHoverGestureRecognizer(target: self, action: #selector(hovered(_:))))
+        #endif
         #endif
         view.backgroundColor = .black
         // The layers' clock is this computer's, in microseconds since 1970, so frames show at their time.
@@ -130,7 +150,7 @@ final class ScreenController: UIViewController {
         let rows = (n + cols - 1) / cols
         let b = stage.bounds
         let (cw, ch) = (b.width / CGFloat(cols), b.height / CGFloat(rows))
-        if CommandLine.arguments.contains("-OpenPairing") { NSLog("odp tiles %d focused %d: %@", n, focused, tiles.map { "\($0.slot)" }.joined(separator: ",")) }
+        checkLog("odp tiles \(n) focused \(focused): \(tiles.map { "\($0.slot)" }.joined(separator: ","))")
         for (i, t) in tiles.enumerated() {
             t.view.frame = CGRect(x: CGFloat(i % cols) * cw, y: CGFloat(i / cols) * ch, width: cw, height: ch)
             t.view.layer.borderWidth = n > 1 && t.slot == focused ? 4 : 0
@@ -299,7 +319,7 @@ final class ScreenController: UIViewController {
     private func handle(_ t: String, _ e: [String: Any]) {
         switch t {
         case "pin":
-            if CommandLine.arguments.contains("-OpenPairing"), let pin = e["pin"] as? String { NSLog("odp pin %@", pin) }
+            if let pin = e["pin"] as? String { checkLog("odp pin \(pin)") }
             pin = e["pin"] as? String
             showCode()
             if !showing { showWaiting(pin: pin) }
@@ -307,6 +327,7 @@ final class ScreenController: UIViewController {
             keepFiles()
             if !showing { showWaiting(pin: nil) }
         case "problem":
+            checkLog("odp problem \(e["text"] as? String ?? "")")
             // Before it starts, the reason it couldn't.
             if receiver == nil, let text = e["text"] as? String { waiting.showProblem("Couldn't start listening for computers: \(text).") }
         case "started":
@@ -391,6 +412,14 @@ final class ScreenController: UIViewController {
         return r.offsetBy(dx: t.view.frame.minX, dy: t.view.frame.minY)
     }
 
+    #if targetEnvironment(macCatalyst)
+    @objc private func hovered(_ g: UIHoverGestureRecognizer) {
+        guard showing, let tile = bySlot[focused] else { return }
+        let r = pictureRect(tile), p = g.location(in: view)
+        odp_receiver_pointer(receiver, UInt16(max(0, min(1, (p.x - r.minX) / max(r.width, 1))) * 65535), UInt16(max(0, min(1, (p.y - r.minY) / max(r.height, 1))) * 65535), 0, 0)
+    }
+    #endif
+
     private func touches(_ touches: Set<UITouch>, _ event: UIEvent?, ending: Bool, began: Bool) {
         guard showing else { return }
         // A finger on another computer's tile gives it the keyboard and the touch.
@@ -401,6 +430,14 @@ final class ScreenController: UIViewController {
         guard let tile = bySlot[focused] else { return }
         let r = pictureRect(tile)
         let norm = { (v: CGFloat, at: CGFloat, n: CGFloat) -> UInt16 in UInt16(max(0, min(1, (v - at) / max(n, 1))) * 65535) }
+        #if targetEnvironment(macCatalyst)
+        // A Mac's mouse: the pointer with its left button.
+        if let t = touches.first {
+            let p = t.location(in: view)
+            odp_receiver_pointer(receiver, norm(p.x, r.minX, r.width), norm(p.y, r.minY, r.height), ending ? 0 : 1, 0)
+        }
+        return
+        #endif
         // The Pencil: as a pen, with its pressure.
         if let pencil = touches.first(where: { $0.type == .pencil }) {
             let p = pencil.location(in: view)
@@ -454,7 +491,7 @@ final class ScreenController: UIViewController {
     }
 
     @objc private func swiped(_ g: UISwipeGestureRecognizer) {
-        if CommandLine.arguments.contains("-OpenPairing") { NSLog("odp swipe %@ showing=%d", g.name ?? "", tiles.count) }
+        checkLog("odp swipe \(g.name ?? "") showing=\(tiles.count)")
         guard showing, let key = g.name.flatMap({ UInt16($0) }) else { return }
         odp_receiver_key(receiver, key, true, 0)
         odp_receiver_key(receiver, key, false, 0)
@@ -493,7 +530,7 @@ final class ScreenController: UIViewController {
     }
 
     override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
-        if CommandLine.arguments.contains("-OpenPairing") { NSLog("odp press %@ showing=%d", presses.map { "\($0.type.rawValue)" }.joined(separator: ","), tiles.count) }
+        checkLog("odp press \(presses.map { "\($0.type.rawValue)" }.joined(separator: ",")) showing=\(tiles.count)")
         // Several computers showing: the centre button held moves the remote to the next one (pressed, it goes to the
         // computer as usual, when it is let go).
         if tiles.count > 1, presses.contains(where: { $0.type == .select }) {
