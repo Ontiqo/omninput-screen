@@ -24,7 +24,7 @@ final class Resting: UIView {
     private let pin = UILabel()
     private let getIt = UILabel()
     private let footer = UILabel()
-    private var screenName = ""
+    private(set) var screenName = ""
     private var isRoom = false
     /// The cards' and footer's words, with **bold** parts, set at the screen's size when laid out.
     private var stepOneText = "On your computer, open **Omninput**, then **Screens**."
@@ -98,13 +98,12 @@ final class Resting: UIView {
             pin.isHidden = true
         }
         #if targetEnvironment(macCatalyst)
-        let press = "Click and hold here"
+        let hold = "Click and hold here for this screen's settings"
         #elseif os(iOS)
-        let press = "Touch and hold the screen"
+        let hold = "Touch and hold for this screen's settings"
         #else
-        let press = "Hold the remote's centre"
+        let hold = "Press **▼** for this screen's settings"
         #endif
-        let hold = isRoom ? "\(press) to stop being a meeting room" : "\(press) to make this a meeting room's screen"
         footerText = address.isEmpty ? hold : "Not listed? Add it by address: **\(address)** · \(hold)"
         setNeedsLayout()
     }

@@ -17,6 +17,8 @@ object Odp {
     @JvmStatic external fun pairing(handle: Long, open: Boolean)
     /** A meeting room's screen: a PIN always showing, each computer forgotten when it leaves. */
     @JvmStatic external fun room(handle: Long, on: Boolean)
+    /** Names this screen on itself; empty goes back to the TV's own name. */
+    @JvmStatic external fun rename(handle: Long, name: String)
     /** The sound output changed: the computer times it again (odp sync.output). */
     @JvmStatic external fun output(handle: Long, device: String, kind: String, reportedUs: Long)
     /** A key, as a USB HID usage (page 7) with its modifiers. */

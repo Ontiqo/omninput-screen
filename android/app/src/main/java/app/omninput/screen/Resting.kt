@@ -98,8 +98,7 @@ class Resting(context: Context) : FrameLayout(context) {
             pin.text = "${pinCode.take(3)} ${pinCode.drop(3)}"
             pin.visibility = VISIBLE
         }
-        val press = if (touch) "Touch and hold the screen" else "Hold <b>OK</b>"
-        val hold = if (isRoom) "$press to stop being a meeting room" else "$press to make this a meeting room's screen"
+        val hold = if (touch) "Touch and hold for this screen's settings" else "Press <b>&#9660;</b> for this screen's settings"
         footer.text = html(if (address.isEmpty()) hold else "Not listed? Add it by address: <b>${esc(address)}</b> · $hold")
     }
 

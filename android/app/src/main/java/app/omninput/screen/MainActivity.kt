@@ -459,7 +459,7 @@ class MainActivity : Activity(), OdpListener {
                 Odp.pairing(handle, true)
                 return true
             }
-            override fun onLongPress(e: android.view.MotionEvent) = setRoom(!room)
+            override fun onLongPress(e: android.view.MotionEvent) = openSettings()
         })
     }
 
@@ -550,10 +550,62 @@ class MainActivity : Activity(), OdpListener {
             if (event.repeatCount == 0) event.startTracking()
             return true
         }
+        // At rest, Down (or Menu) opens this screen's settings: its name, meeting room.
+        if (!showing && (code == KeyEvent.KEYCODE_DPAD_DOWN || code == KeyEvent.KEYCODE_MENU || code == KeyEvent.KEYCODE_SETTINGS)) {
+            openSettings()
+            return true
+        }
         if (!showing) return super.onKeyDown(code, event)
         val usage = Keys.usage(code) ?: return super.onKeyDown(code, event)
         Odp.key(handle, usage, true, Keys.modifiers(event))
         return true
+    }
+
+    /** This screen's settings: its name as computers list it, and whether it is a meeting room's screen. */
+    private fun openSettings() {
+        if (handle == 0L || showing) return
+        val roomItem = if (room) "Stop being a meeting room's screen" else "Make this a meeting room's screen"
+        android.app.AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+            .setTitle("This screen")
+            .setItems(arrayOf("Rename this screen…", roomItem)) { _, which ->
+                when (which) {
+                    0 -> askName()
+                    1 -> setRoom(!room)
+                }
+            }
+            .show()
+    }
+
+    private fun askName() {
+        val current = runCatching { JSONObject(Odp.info(handle)).getString("name") }.getOrDefault("")
+        val d = resources.displayMetrics.density
+        val field = android.widget.EditText(this).apply {
+            setText(current)
+            setSelection(current.length)
+            isSingleLine = true
+            hint = "The TV's own name"
+            filters = arrayOf(android.text.InputFilter.LengthFilter(64))
+        }
+        val box = FrameLayout(this).apply {
+            setPadding((24 * d).toInt(), (8 * d).toInt(), (24 * d).toInt(), 0)
+            addView(field)
+        }
+        val dialog = android.app.AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+            .setTitle("Rename this screen")
+            .setMessage("Computers list it by this name. Leave it empty for the TV's own name.")
+            .setView(box)
+            .setPositiveButton("Rename") { _, _ -> Odp.rename(handle, field.text.toString()) }
+            .setNegativeButton("Cancel", null)
+            .show()
+        // The keyboard's done key renames too (one step with a remote).
+        field.imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_DONE
+        field.setOnEditorActionListener { _, action, _ ->
+            if (action != android.view.inputmethod.EditorInfo.IME_ACTION_DONE) return@setOnEditorActionListener false
+            Odp.rename(handle, field.text.toString())
+            dialog.dismiss()
+            true
+        }
+        field.requestFocus()
     }
 
     override fun onKeyLongPress(code: Int, event: KeyEvent): Boolean {

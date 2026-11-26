@@ -399,8 +399,46 @@ final class ScreenController: UIViewController {
     }
 
     @objc private func held(_ g: UILongPressGestureRecognizer) {
-        if !showing && g.state == .began { setRoom(!room) }
+        if !showing && g.state == .began { openSettings() }
     }
+    #endif
+
+    /// This screen's settings: its name as computers list it, and whether it is a meeting room's screen.
+    func openSettings() {
+        guard !showing, presentedViewController == nil else { return }
+        let sheet = UIAlertController(title: "This screen", message: nil, preferredStyle: .alert)
+        sheet.addAction(UIAlertAction(title: "Rename this screen…", style: .default) { [weak self] _ in self?.askName() })
+        sheet.addAction(UIAlertAction(title: room ? "Stop being a meeting room's screen" : "Make this a meeting room's screen", style: .default) { [weak self] _ in
+            guard let self else { return }
+            self.setRoom(!self.room)
+        })
+        sheet.addAction(UIAlertAction(title: "Cancel", style: .cancel))
+        present(sheet, animated: true)
+    }
+
+    private func askName() {
+        #if os(tvOS)
+        let own = "the Apple TV's own name"
+        #else
+        let own = "this device's own name"
+        #endif
+        let ask = UIAlertController(title: "Rename this screen", message: "Computers list it by this name. Leave it empty for \(own).", preferredStyle: .alert)
+        ask.addTextField { field in
+            field.text = self.waiting.screenName
+            field.placeholder = own.prefix(1).uppercased() + own.dropFirst()
+            field.autocapitalizationType = .words
+            field.returnKeyType = .done
+        }
+        ask.addAction(UIAlertAction(title: "Rename", style: .default) { [weak self, weak ask] _ in
+            guard let self else { return }
+            let name = String((ask?.textFields?.first?.text ?? "").prefix(64))
+            name.withCString { odp_receiver_rename(self.receiver, $0) }
+        })
+        ask.addAction(UIAlertAction(title: "Cancel", style: .cancel))
+        present(ask, animated: true)
+    }
+
+    #if os(iOS)
 
     /// Fingers' ids for the screen (small numbers, kept while each finger is down).
     private var fingers: [ObjectIdentifier: UInt8] = [:]
@@ -562,8 +600,13 @@ final class ScreenController: UIViewController {
             return
         }
         guard showing else {
-            // Nothing showing: the centre button opens pairing (held: a meeting room); Menu leaves the app as usual.
-            if presses.contains(where: { $0.type == .select }) {
+            // Nothing showing: Down (or Play/Pause) opens this screen's settings.
+            if presentedViewController == nil, presses.contains(where: { $0.type == .downArrow || $0.type == .playPause }) {
+                openSettings()
+                return
+            }
+            // The centre button opens pairing (held: a meeting room); Menu leaves the app as usual.
+            if presentedViewController == nil, presses.contains(where: { $0.type == .select }) {
                 selectWasHold = false
                 let hold = DispatchWorkItem { [weak self] in
                     guard let self else { return }
