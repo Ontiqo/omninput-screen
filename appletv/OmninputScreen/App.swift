@@ -1,5 +1,6 @@
 import AVFoundation
 import UIKit
+import VideoToolbox
 
 @main
 final class AppDelegate: UIResponder, UIApplicationDelegate {
@@ -185,8 +186,14 @@ final class ScreenController: UIViewController {
         let size = UIScreen.main.nativeBounds.size
         // An Apple TV HD (1080p, A8) decodes up to 1080p; the 4K models up to 4K.
         let uhd = max(size.width, size.height) > 1920
+        // HEVC where this device decodes it in hardware (Apple TV 4K, recent iPads, iPhones and Macs; not the Apple
+        // TV HD): the computer then sends HEVC when it can, for the same picture in less of the network.
+        var decode: [[String: Any]] = [["codec": "h264", "max_w": uhd ? 3840 : 1920, "max_h": uhd ? 2160 : 1080, "max_fps": 60, "hw": true]]
+        if VTIsHardwareDecodeSupported(kCMVideoCodecType_HEVC) {
+            decode.append(["codec": "hevc", "max_w": uhd ? 3840 : 1920, "max_h": uhd ? 2160 : 1080, "max_fps": 60, "hw": true])
+        }
         let caps: [String: Any] = [
-            "decode": [["codec": "h264", "max_w": uhd ? 3840 : 1920, "max_h": uhd ? 2160 : 1080, "max_fps": 60, "hw": true]],
+            "decode": decode,
             "display": ["w": Int(size.width), "h": Int(size.height), "refresh": [UIScreen.main.maximumFramesPerSecond]],
             "audio_channels": 2,
             "keyboard": true, "pointer": false,
@@ -359,6 +366,9 @@ final class ScreenController: UIViewController {
             arrange()
             showCode()
             reportOutput()
+            // Its codec (the computer chose it from this screen's list).
+            let hevc = (e["codec"] as? String) == "hevc"
+            frames.async { tile.h264.hevc = hevc }
             frames.async { tile.video.flush() }
             // The first frame decoded is a key frame.
             odp_receiver_decoder_failed(receiver, slot)

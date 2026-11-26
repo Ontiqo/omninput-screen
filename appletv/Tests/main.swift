@@ -79,5 +79,24 @@ if CommandLine.arguments.count > 1, let bars = FileManager.default.contents(atPa
     check(d.map { $0.width > 0 && $0.height > 0 } ?? false, "their size is read from the stream (\(d.map { "\($0.width)x\($0.height)" } ?? "none"))")
 }
 
+// HEVC: colour bars from a Windows computer's graphics card (Tests/bars.hevc.framed: key flag, length, access unit).
+let hevcPath = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("bars.hevc.framed").path
+if let clip = FileManager.default.contents(atPath: hevcPath) {
+    let b = [UInt8](clip)
+    var samples = 0, at = 0
+    let h = H264()
+    h.hevc = true
+    while at + 5 <= b.count {
+        let n = Int(b[at + 1]) << 24 | Int(b[at + 2]) << 16 | Int(b[at + 3]) << 8 | Int(b[at + 4])
+        if h.sample(Data(b[(at + 5)..<(at + 5 + n)]), ptsUs: Int64(samples) * 33_333, immediately: false) != nil { samples += 1 }
+        at += 5 + n
+    }
+    let d = h.format.map { CMVideoFormatDescriptionGetDimensions($0) }
+    check(samples > 250, "the HEVC colour bars become \(samples) samples")
+    check(d.map { $0.width == 1280 && $0.height == 720 } ?? false, "HEVC's size is read from its parameter sets (\(d.map { "\($0.width)x\($0.height)" } ?? "none"))")
+} else {
+    check(false, "the HEVC clip is at \(hevcPath)")
+}
+
 print(failed == 0 ? "all checks passed" : "\(failed) failed")
 exit(failed == 0 ? 0 : 1)

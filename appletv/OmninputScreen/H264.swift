@@ -20,16 +20,39 @@ func nalUnits(_ au: Data) -> [Data] {
     return units.map { u in var u = u; while u.last == 0 { u.removeLast() }; return u }.filter { !$0.isEmpty }
 }
 
-/// H.264 access units as sample buffers for AVSampleBufferDisplayLayer, which decodes them.
+/// H.264 or HEVC access units as sample buffers for AVSampleBufferDisplayLayer, which decodes them.
 final class H264 {
     var format: CMVideoFormatDescription?
+    /// The cast is HEVC (two-byte NAL headers; VPS, SPS and PPS), not H.264.
+    var hevc = false {
+        didSet { if hevc != oldValue { format = nil } }
+    }
+
+    private func kind(_ u: Data) -> UInt8 {
+        let b = u[u.startIndex]
+        return hevc ? (b >> 1) & 0x3F : b & 0x1F
+    }
 
     /// A sample buffer for one access unit, taking new SPS/PPS into the format. `immediately`: shown as it arrives;
     /// otherwise at `ptsUs` on the layer's clock (microseconds since 1970).
     func sample(_ au: Data, ptsUs: Int64, immediately: Bool) -> CMSampleBuffer? {
         let units = nalUnits(au)
-        let sps = units.first { $0.first.map { $0 & 0x1F == 7 } ?? false }
-        let pps = units.first { $0.first.map { $0 & 0x1F == 8 } ?? false }
+        if hevc {
+            let vps = units.first { kind($0) == 32 }
+            let sps = units.first { kind($0) == 33 }
+            let pps = units.first { kind($0) == 34 }
+            if let vps, let sps, let pps {
+                var fd: CMVideoFormatDescription?
+                let status = vps.withUnsafeBytes { v in sps.withUnsafeBytes { s in pps.withUnsafeBytes { p in
+                    let ptrs = [v.bindMemory(to: UInt8.self).baseAddress!, s.bindMemory(to: UInt8.self).baseAddress!, p.bindMemory(to: UInt8.self).baseAddress!]
+                    let sizes = [vps.count, sps.count, pps.count]
+                    return CMVideoFormatDescriptionCreateFromHEVCParameterSets(allocator: nil, parameterSetCount: 3, parameterSetPointers: ptrs, parameterSetSizes: sizes, nalUnitHeaderLength: 4, extensions: nil, formatDescriptionOut: &fd)
+                } } }
+                if status == noErr { format = fd }
+            }
+        }
+        let sps = hevc ? nil : units.first { kind($0) == 7 }
+        let pps = hevc ? nil : units.first { kind($0) == 8 }
         if let sps, let pps {
             var fd: CMVideoFormatDescription?
             let status = sps.withUnsafeBytes { s in pps.withUnsafeBytes { p in
@@ -41,7 +64,9 @@ final class H264 {
         }
         guard let format else { return nil }
         var avcc = Data()
-        for u in units where ![7, 8, 9].contains(u[u.startIndex] & 0x1F) {
+        // Parameter sets and delimiters stay out of the samples (they are in the format).
+        let skip: [UInt8] = hevc ? [32, 33, 34, 35] : [7, 8, 9]
+        for u in units where !skip.contains(kind(u)) {
             withUnsafeBytes(of: UInt32(u.count).bigEndian) { avcc.append(contentsOf: $0) }
             avcc.append(u)
         }
