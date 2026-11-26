@@ -1,4 +1,5 @@
 import AVFoundation
+import GameController
 import UIKit
 import VideoToolbox
 
@@ -66,8 +67,10 @@ final class Tile {
 
 /// The screen: says how to cast here while nothing shows, shows the computers casting here (side by side when there
 /// are several), and sends the remote's buttons (and a keyboard's keys) back to the one it controls.
-final class ScreenController: UIViewController {
+final class ScreenController: GCEventViewController {
     private var receiver: OpaquePointer?
+    /// Game controllers, as controllers to a computer that takes them (ODP 1.1).
+    private var pads: Pads?
     private let waiting = Resting()
     /// The computers showing here, in the order they started.
     private var tiles: [Tile] = []
@@ -198,6 +201,8 @@ final class ScreenController: UIViewController {
             "audio_channels": 2,
             "keyboard": true, "pointer": false,
             "cinema": ["fairplay"],
+            // Game controllers go as controllers to a computer that takes them (ODP 1.1), else as presses (keys).
+            "controllers": 4,
         ]
         let capsJson = String(data: (try? JSONSerialization.data(withJSONObject: caps)) ?? Data(), encoding: .utf8) ?? "{}"
         let ctx = Unmanaged.passUnretained(self).toOpaque()
@@ -211,6 +216,14 @@ final class ScreenController: UIViewController {
         guard let receiver, let raw = odp_receiver_info(receiver) else {
             waiting.showProblem("Couldn't start listening for computers.")
             return
+        }
+        pads = Pads(receiver: receiver)
+        // While controllers go as controllers, the system doesn't also make presses of them.
+        controllerUserInteractionEnabled = true
+        Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in
+            guard let self, let pads = self.pads else { return }
+            let presses = !(self.showing && pads.taken)
+            if self.controllerUserInteractionEnabled != presses { self.controllerUserInteractionEnabled = presses }
         }
         keepFiles()
         let info = (try? JSONSerialization.jsonObject(with: Data(String(cString: raw).utf8))) as? [String: Any] ?? [:]
