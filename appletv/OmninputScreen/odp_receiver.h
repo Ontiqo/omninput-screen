@@ -12,6 +12,8 @@ typedef void (*OdpCallback)(void *ctx, const char *event, const uint8_t *data, s
 
 OdpReceiver *odp_receiver_start(const char *dir, const char *name, const char *caps_json, bool kiosk, OdpCallback callback, void *ctx);
 void odp_receiver_pairing(const OdpReceiver *r, bool open);
+/// A meeting room's screen: a PIN always showing, each computer forgotten when it leaves.
+void odp_receiver_room(const OdpReceiver *r, bool on);
 void odp_receiver_key(const OdpReceiver *r, uint16_t usage, bool down, uint8_t modifiers);
 void odp_receiver_pointer(const OdpReceiver *r, uint16_t x, uint16_t y, uint8_t buttons, int16_t wheel);
 void odp_receiver_decoder_failed(const OdpReceiver *r);

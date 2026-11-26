@@ -25,6 +25,7 @@ final class Resting: UIView {
     private let getIt = UILabel()
     private let footer = UILabel()
     private var screenName = ""
+    private var isRoom = false
     /// The cards' and footer's words, with **bold** parts, set at the screen's size when laid out.
     private var stepOneText = "On your computer, open **Omninput**, then **Screens**."
     private var stepTwoText = ""
@@ -90,7 +91,15 @@ final class Resting: UIView {
             stepTwoText = "Choose **\(n)**. Press the remote's centre here if it asks for a PIN."
             pin.isHidden = true
         }
-        footerText = address.isEmpty ? "Press the remote's centre for a PIN" : "Not listed? Add it by address: **\(address)**"
+        let hold = isRoom ? "Hold the remote's centre to stop being a meeting room" : "Hold the remote's centre to make this a meeting room's screen"
+        footerText = address.isEmpty ? hold : "Not listed? Add it by address: **\(address)** · \(hold)"
+        setNeedsLayout()
+    }
+
+    /// A meeting room's screen: anyone in the room can show their screen with the PIN, which always shows.
+    func setRoom(_ on: Bool) {
+        isRoom = on
+        lead.text = on ? "Meeting room" : "This screen is"
         setNeedsLayout()
     }
 

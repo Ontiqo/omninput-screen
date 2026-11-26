@@ -98,6 +98,7 @@ final class ScreenController: UIViewController {
         waiting.setName(info["name"] as? String ?? "Apple TV")
         advertise(info["name"] as? String ?? "Apple TV")
         showWaiting(pin: nil)
+        if UserDefaults.standard.bool(forKey: "room") { setRoom(true) }
         // Checks in the simulator (it draws nothing headless): `-OpenPairing` opens pairing at launch and logs the PIN.
         if CommandLine.arguments.contains("-OpenPairing") { odp_receiver_pairing(receiver, true) }
     }
@@ -256,11 +257,35 @@ final class ScreenController: UIViewController {
         odp_receiver_key(receiver, key, false, 0)
     }
 
+    /// The centre button, pressed while nothing shows: a short press opens pairing, holding it makes this screen a
+    /// meeting room's (or not).
+    private var selectHeld: DispatchWorkItem?
+    private var selectWasHold = false
+    /// A meeting room's screen (kept in the app's settings).
+    private var room = false
+
+    func setRoom(_ on: Bool) {
+        room = on
+        UserDefaults.standard.set(on, forKey: "room")
+        odp_receiver_room(receiver, on)
+        waiting.setRoom(on)
+    }
+
     override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
         if CommandLine.arguments.contains("-OpenPairing") { NSLog("odp press %@ showing=%@", presses.map { "\($0.type.rawValue)" }.joined(separator: ","), showing ?? "-") }
         guard showing != nil else {
-            // Nothing showing: the centre button opens pairing; Menu leaves the app as usual.
-            if presses.contains(where: { $0.type == .select }) { odp_receiver_pairing(receiver, true); return }
+            // Nothing showing: the centre button opens pairing (held: a meeting room); Menu leaves the app as usual.
+            if presses.contains(where: { $0.type == .select }) {
+                selectWasHold = false
+                let hold = DispatchWorkItem { [weak self] in
+                    guard let self else { return }
+                    self.selectWasHold = true
+                    self.setRoom(!self.room)
+                }
+                selectHeld = hold
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.8, execute: hold)
+                return
+            }
             super.pressesBegan(presses, with: event)
             return
         }
@@ -268,7 +293,16 @@ final class ScreenController: UIViewController {
     }
 
     override func pressesEnded(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
-        guard showing != nil else { super.pressesEnded(presses, with: event); return }
+        guard showing != nil else {
+            if presses.contains(where: { $0.type == .select }) {
+                selectHeld?.cancel()
+                selectHeld = nil
+                if !selectWasHold { odp_receiver_pairing(receiver, true) }
+                return
+            }
+            super.pressesEnded(presses, with: event)
+            return
+        }
         for p in presses { if let u = usage(p) { odp_receiver_key(receiver, u, false, modifiers(p)) } }
     }
 }
