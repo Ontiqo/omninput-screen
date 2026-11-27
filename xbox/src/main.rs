@@ -306,6 +306,16 @@ mod core_app {
         fn Run(&self) -> Result<()> {
             let window = self.window.borrow().clone().ok_or_else(|| windows::core::Error::from_hresult(windows::Win32::Foundation::E_FAIL))?;
             window.Activate()?;
+            // B is the console's Back: unhandled, it leaves the app (seen on a Series X, 2026-11-27, mid-cast). B belongs to
+            // the computer shown (as a key or a controller's button); the Xbox button still leaves.
+            if let Ok(nav) = windows::UI::Core::SystemNavigationManager::GetForCurrentView() {
+                let _ = nav.BackRequested(&windows::Foundation::EventHandler::new(|_, args: windows::core::Ref<windows::UI::Core::BackRequestedEventArgs>| {
+                    if let Some(a) = args.as_ref() {
+                        let _ = a.SetHandled(true);
+                    }
+                    Ok(())
+                }));
+            }
             let dispatcher = window.Dispatcher()?;
             let mut app = match App::new(crate::video::Target::Core(&window)) {
                 Ok(a) => a,
