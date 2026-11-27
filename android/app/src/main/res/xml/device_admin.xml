@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Kiosk mode (Kiosk.kt): device owner only; no admin policies of the old kind are used. -->
+<device-admin>
+    <uses-policies />
+</device-admin>

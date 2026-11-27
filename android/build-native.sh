@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds the ODP receiver (odp-receiver, Rust) for the app's two ABIs and puts it in app/src/main/jniLibs.
+# Builds the ODP receiver (odp-receiver, Rust) for the app's three ABIs and puts it in app/src/main/jniLibs.
 # Needs the Android NDK (ANDROID_NDK_HOME, or the newest under the SDK) and the odp repository beside this one
 # (ODP_DIR to say elsewhere).
 set -euo pipefail
@@ -22,4 +22,6 @@ build() { # rust target, clang prefix, android ABI
 }
 build aarch64-linux-android aarch64-linux-android24 arm64-v8a
 build armv7-linux-androideabi armv7a-linux-androideabi24 armeabi-v7a
+# x86_64: Android on PCs and Chromebooks, x86 TV boxes, and the emulator.
+build x86_64-linux-android x86_64-linux-android24 x86_64
 echo "jniLibs ready"

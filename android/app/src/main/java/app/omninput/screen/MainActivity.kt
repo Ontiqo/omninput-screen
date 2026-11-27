@@ -224,6 +224,12 @@ class MainActivity : Activity(), OdpListener {
         Receiver.advertise(applicationContext, name, port, fingerprint)
     }
 
+    /** Kiosk mode: pinned whenever the screen is in front (Kiosk.kt). */
+    override fun onResume() {
+        super.onResume()
+        Kiosk.enter(this)
+    }
+
     override fun onDestroy() {
         if (Receiver.screen === this) Receiver.screen = null
         runCatching { getSystemService(android.media.AudioManager::class.java).unregisterAudioDeviceCallback(outputs) }
@@ -652,17 +658,18 @@ class MainActivity : Activity(), OdpListener {
         val roomItem = if (room) "Stop being a meeting room's screen" else "Make this a meeting room's screen"
         // Forgetting is offered once a computer is paired here (a screen given away or moved to another place).
         val hosts = runCatching { JSONObject(Odp.info(handle)).getJSONArray("hosts") }.getOrNull()
-        val items = mutableListOf("Rename this screen…", roomItem)
-        if ((hosts?.length() ?: 0) > 0) items += "Forget the computers paired here…"
+        val items = mutableListOf<Pair<String, () -> Unit>>("Rename this screen…" to { askName() }, roomItem to { setRoom(!room) })
+        if ((hosts?.length() ?: 0) > 0) items += "Forget the computers paired here…" to { askForget(hosts!!) }
+        // Kiosk mode (a stick or box that should show only this): on, off, or how to make it possible.
+        items += Kiosk.item(this) to {
+            if (Kiosk.owner(this)) Kiosk.set(this, !Kiosk.on(this)) else {
+                dialog = android.app.AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+                    .setTitle("Kiosk mode").setMessage(Kiosk.HOW).setPositiveButton("OK", null).show()
+            }
+        }
         dialog = android.app.AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
             .setTitle("This screen")
-            .setItems(items.toTypedArray()) { _, which ->
-                when (which) {
-                    0 -> askName()
-                    1 -> setRoom(!room)
-                    2 -> askForget(hosts ?: return@setItems)
-                }
-            }
+            .setItems(items.map { it.first }.toTypedArray()) { _, which -> items[which].second() }
             .show()
     }
 

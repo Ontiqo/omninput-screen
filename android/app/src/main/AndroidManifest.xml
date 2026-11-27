@@ -38,6 +38,28 @@
                 <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
             </intent-filter>
         </activity>
+        <!-- Kiosk mode (Kiosk.kt): the home app while it is on (enabled then), so the device boots into the screen. -->
+        <activity-alias
+            android:name=".KioskHome"
+            android:targetActivity=".MainActivity"
+            android:enabled="false"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.HOME" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity-alias>
+        <!-- Kiosk mode needs the app to be the device's owner (set once with adb; Kiosk.kt). -->
+        <receiver
+            android:name=".Kiosk$Admin"
+            android:exported="true"
+            android:permission="android.permission.BIND_DEVICE_ADMIN">
+            <meta-data android:name="android.app.device_admin" android:resource="@xml/device_admin" />
+            <intent-filter>
+                <action android:name="android.app.action.DEVICE_ADMIN_ENABLED" />
+            </intent-filter>
+        </receiver>
         <!-- Cinema follows the service app's playback through its media session; Android grants that with
              notification access (adb: cmd notification allow_listener app.omninput.screen/.MediaAccess). -->
         <service
