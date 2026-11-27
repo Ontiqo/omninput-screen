@@ -625,14 +625,32 @@ class MainActivity : Activity(), OdpListener {
     private fun openSettings() {
         if (handle == 0L || showing) return
         val roomItem = if (room) "Stop being a meeting room's screen" else "Make this a meeting room's screen"
+        // Forgetting is offered once a computer is paired here (a screen given away or moved to another place).
+        val hosts = runCatching { JSONObject(Odp.info(handle)).getJSONArray("hosts") }.getOrNull()
+        val items = mutableListOf("Rename this screen…", roomItem)
+        if ((hosts?.length() ?: 0) > 0) items += "Forget the computers paired here…"
         dialog = android.app.AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
             .setTitle("This screen")
-            .setItems(arrayOf("Rename this screen…", roomItem)) { _, which ->
+            .setItems(items.toTypedArray()) { _, which ->
                 when (which) {
                     0 -> askName()
                     1 -> setRoom(!room)
+                    2 -> askForget(hosts ?: return@setItems)
                 }
             }
+            .show()
+    }
+
+    /** Forgets every computer paired here, once confirmed: each needs a PIN to show here again. */
+    private fun askForget(hosts: org.json.JSONArray) {
+        val n = hosts.length()
+        dialog = android.app.AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+            .setTitle(if (n == 1) "Forget ${hosts.getJSONObject(0).optString("name")}?" else "Forget the $n computers paired here?")
+            .setMessage("To show here again, each needs the PIN this screen shows.")
+            .setPositiveButton("Forget") { _, _ ->
+                for (i in 0 until n) Odp.forget(handle, hosts.getJSONObject(i).getString("id"))
+            }
+            .setNegativeButton("Cancel", null)
             .show()
     }
 

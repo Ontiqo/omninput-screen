@@ -83,6 +83,8 @@ struct App {
     opened: Option<Instant>,
     /// The settings menu at rest: open, and the line chosen.
     menu: Option<usize>,
+    /// "Forget the computers paired here" chosen once: the line asks to press A again.
+    forgetting: bool,
     /// The DNS-SD registration (kept while the app runs).
     _announced: Option<windows::Networking::Sockets::StreamSocketListener>,
 }
@@ -216,7 +218,7 @@ impl App {
         if std::env::args().any(|a| a == "--pair") {
             receiver.pairing(true);
         }
-        Ok(App { receiver, events, video, sound, pad: pad::Pad::default(), input: Default::default(), modifiers: 0, menu: std::env::args().any(|a| a == "--menu").then_some(0), name, pin: None, address, problem: None, showing: None, started: Vec::new(), drawn_rest: None, active: Instant::now(), opened: None, _announced: announced })
+        Ok(App { receiver, events, video, sound, pad: pad::Pad::default(), input: Default::default(), modifiers: 0, menu: std::env::args().any(|a| a == "--menu").then_some(0), forgetting: false, name, pin: None, address, problem: None, showing: None, started: Vec::new(), drawn_rest: None, active: Instant::now(), opened: None, _announced: announced })
     }
 
     /// The settings menu's lines.
@@ -224,6 +226,15 @@ impl App {
         let mut lines = vec![format!("Meeting room: {}", if self.receiver.room() { "on" } else { "off" })];
         // The monitor's other inputs (a computer on the same monitor lists them): the monitor goes there.
         lines.extend(self.receiver.monitor_inputs().into_iter().map(|(_, name)| format!("Switch to {name}")));
+        // Once a computer is paired here (a console given away or moved): A twice, the second to be sure.
+        let n = self.receiver.hosts().len();
+        if n > 0 {
+            lines.push(match (self.forgetting, n) {
+                (false, _) => "Forget the computers paired here".into(),
+                (true, 1) => "Press A again to forget the computer paired here".into(),
+                (true, n) => format!("Press A again to forget the {n} computers paired here"),
+            });
+        }
         lines.push("Close".into());
         lines
     }
@@ -241,12 +252,30 @@ impl App {
             return;
         };
         let count = self.menu_lines().len();
+        let forget_line = (self.receiver.hosts().len() > 0).then(|| 1 + self.receiver.monitor_inputs().len());
+        // Moving off the line (or closing) takes the "press A again" back.
+        if !(matches!(usage, 0x28 | 0x2C) && Some(chosen) == forget_line) {
+            self.forgetting = false;
+        }
         match usage {
             0x52 => self.menu = Some((chosen + count - 1) % count),
             0x51 | 0x2B => self.menu = Some((chosen + 1) % count),
             0x29 | 0x65 => self.menu = None,
             0x28 | 0x2C => {
                 let inputs = self.receiver.monitor_inputs();
+                if Some(chosen) == forget_line {
+                    if self.forgetting {
+                        for (id, _) in self.receiver.hosts() {
+                            self.receiver.forget(&id);
+                        }
+                        self.forgetting = false;
+                        self.problem = Some(("Forgotten. To show here again, each needs the PIN this screen shows.".into(), Instant::now()));
+                        self.menu = None;
+                    } else {
+                        self.forgetting = true;
+                    }
+                    return;
+                }
                 match chosen {
                     0 => {
                         let on = !self.receiver.room();

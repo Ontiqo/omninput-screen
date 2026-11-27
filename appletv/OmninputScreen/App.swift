@@ -476,8 +476,33 @@ final class ScreenController: GCEventViewController {
             guard let self else { return }
             self.setRoom(!self.room)
         })
+        // Forgetting is offered once a computer is paired here (a screen given away or moved to another place).
+        let hosts = pairedHosts()
+        if !hosts.isEmpty {
+            sheet.addAction(UIAlertAction(title: "Forget the computers paired here…", style: .destructive) { [weak self] _ in self?.askForget(hosts) })
+        }
         sheet.addAction(UIAlertAction(title: "Cancel", style: .cancel))
         present(sheet, animated: true)
+    }
+
+    /// The computers paired here: (id, name).
+    private func pairedHosts() -> [(String, String)] {
+        guard let receiver, let raw = odp_receiver_info(receiver) else { return [] }
+        let info = (try? JSONSerialization.jsonObject(with: Data(String(cString: raw).utf8))) as? [String: Any] ?? [:]
+        odp_receiver_free_string(raw)
+        return (info["hosts"] as? [[String: Any]] ?? []).compactMap { h in (h["id"] as? String).map { ($0, h["name"] as? String ?? "") } }
+    }
+
+    /// Forgets every computer paired here, once confirmed: each needs a PIN to show here again.
+    private func askForget(_ hosts: [(String, String)]) {
+        let title = hosts.count == 1 ? "Forget \(hosts[0].1)?" : "Forget the \(hosts.count) computers paired here?"
+        let ask = UIAlertController(title: title, message: "To show here again, each needs the PIN this screen shows.", preferredStyle: .alert)
+        ask.addAction(UIAlertAction(title: "Forget", style: .destructive) { [weak self] _ in
+            guard let receiver = self?.receiver else { return }
+            for (id, _) in hosts { odp_receiver_forget(receiver, id) }
+        })
+        ask.addAction(UIAlertAction(title: "Cancel", style: .cancel))
+        present(ask, animated: true)
     }
 
     private func askName() {
