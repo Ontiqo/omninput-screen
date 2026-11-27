@@ -1,0 +1,13 @@
+{
+  "id": "app.omninput.screen",
+  "version": "1.0.0",
+  "vendor": "Ontiqo",
+  "type": "web",
+  "main": "index.html",
+  "title": "Omninput Screen",
+  "icon": "icon.png",
+  "largeIcon": "largeIcon.png",
+  "bgColor": "#0A1016",
+  "resolution": "1920x1080",
+  "disallowScrollingInMainFrame": true
+}

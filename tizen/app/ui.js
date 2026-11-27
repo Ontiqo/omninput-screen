@@ -6,7 +6,7 @@ const Ui = (() => {
   // The drift's places, in the 1280 x 720 layout's units (as the Android and Xbox apps').
   const PLACES = [[0, 0], [10, 4], [14, -6], [4, -12], [-8, -10], [-14, 0], [-10, 10], [2, 12]];
   const DIM_AFTER_MS = 10 * 60000;
-  let screenName = "", address = "", pin = null, room = false, quietSince = Date.now();
+  let screenName = "", address = "", pin = null, room = false, quietSince = Date.now(), notListedHtml = "";
 
   const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
@@ -46,7 +46,7 @@ const Ui = (() => {
     const hold = "Press <b>&#9660;</b> for this screen's settings";
     // As the Android and Apple TV apps say it.
     $("lead").textContent = room ? "Meeting room" : "This screen is";
-    $("footer").innerHTML = address ? "Not listed? Add it by address: <b>" + esc(address) + "</b> · " + hold : hold;
+    $("footer").innerHTML = notListedHtml ? notListedHtml + " · " + hold : address ? "Not listed? Add it by address: <b>" + esc(address) + "</b> · " + hold : hold;
   }
 
   // Settings: a short list moved through with Up and Down, OK to choose, Back to close.
@@ -105,7 +105,7 @@ const Ui = (() => {
       if (renaming) {
         // The TV's keyboard: Done (65376) or Enter keeps the name; Cancel (65385) or Back leaves it.
         if (code === 13 || code === 65376) {
-          act("rename", $("newname").value);
+          act(renaming, $("newname").value);
           ui.closeSettings();
         } else if (code === 65385 || code === 10009 || code === 27) {
           ui.closeSettings();
@@ -118,12 +118,14 @@ const Ui = (() => {
       else if (code === 10009 || code === 27 || code === 8) { ui.closeSettings(); return true; }
       else if (code === 13) {
         const what = list[focus].getAttribute("data-do");
-        if (what === "rename") {
-          renaming = true;
+        // Rename, or another item that takes typed text (data-hint: what to type).
+        if (what === "rename" || list[focus].hasAttribute("data-hint")) {
+          renaming = what;
           $("menu").style.display = "none";
           $("rename").style.display = "";
           const input = $("newname");
-          input.value = screenName;
+          input.value = what === "rename" ? screenName : "";
+          input.placeholder = list[focus].getAttribute("data-hint") || "";
           input.focus();
         } else {
           act(what);
@@ -134,7 +136,9 @@ const Ui = (() => {
       showFocus();
       return true;
     },
-    renaming: () => renaming,
+    renaming: () => !!renaming,
+    /** The footer's first part, when "Add it by address" doesn't fit (a TV that dials the computers itself). */
+    notListed(html) { notListedHtml = html; steps(); },
   };
   return ui;
 })();

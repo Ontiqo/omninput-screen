@@ -15,8 +15,8 @@ const Keys = (() => {
     ShiftRight: 0xe5, AltRight: 0xe6, MetaRight: 0xe7 });
   for (let i = 1; i <= 12; i++) byCode["F" + i] = 0x39 + i;
 
-  // The remote: by keyCode (Samsung's TV key codes).
-  const byKeyCode = { 37: 0x50, 38: 0x52, 39: 0x4f, 40: 0x51, 13: 0x28, 10009: 0x29, 8: 0x2a, 27: 0x29,
+  // The remote: by keyCode (Samsung's TV key codes; LG's Back is 461).
+  const byKeyCode = { 37: 0x50, 38: 0x52, 39: 0x4f, 40: 0x51, 13: 0x28, 10009: 0x29, 461: 0x29, 8: 0x2a, 27: 0x29,
     10252: 0x2c, 415: 0x2c, 19: 0x2c, 427: 0x4b, 428: 0x4e };
   for (let d = 1; d <= 9; d++) byKeyCode[48 + d] = 0x1e + d - 1;
   byKeyCode[48] = 0x27;
