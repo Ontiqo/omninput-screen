@@ -28,5 +28,7 @@ Checked 2026-11-28:
   checked only where H.264 plays (above, and on a TV);
 - the .ipk builds with LG's CLI (3.2.6).
 
-Still to do: LG's `webOSTV.js` in the package (from LG's SDK: without it the TV's address isn't known and only typed
-addresses find computers), LG's webOS TV Simulator, VIDAA's packaging (after Hisense's partner intake), and a TV.
+LG's `webOSTV.js` 1.2.13 is in the package (`app/webostv/`, Apache 2.0, from LG's webOS-TV-app-samples): it gives
+the TV's address, so the app looks for computers on its network by itself.
+
+Still to do: LG's webOS TV Simulator, VIDAA's packaging (after Hisense's partner intake), and a TV.
