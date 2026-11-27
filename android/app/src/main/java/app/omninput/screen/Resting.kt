@@ -54,7 +54,7 @@ class Resting(context: Context) : FrameLayout(context) {
         val top = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            addView(ImageView(context).apply { setImageResource(R.drawable.mark) }, LinearLayout.LayoutParams(px(40f), px(40f)))
+            addView(ImageView(context).apply { setImageResource(R.drawable.omninput_tile) }, LinearLayout.LayoutParams(px(40f), px(40f)))
             addView(text(26f, bold = true).apply { text = "Omninput"; setPadding(px(14f), 0, 0, 0) })
         }
         addView(top, at(72f, 56f))

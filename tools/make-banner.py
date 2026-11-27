@@ -1,6 +1,6 @@
 """Draws the TV launcher banner (drawable-xhdpi/banner.png, 640 x 360: 320 x 180 dp) from the Omninput mark.
 
-python tools/make-banner.py <path to omninput-mark-1.svg>
+python tools/make-banner.py   (after tools/make-icons.py)
 """
 import re
 import sys
@@ -31,7 +31,6 @@ def mark(svg: str, size: int) -> Image.Image:
 
 
 def main() -> None:
-    svg = Path(sys.argv[1]).read_text(encoding="utf-8")
     img = Image.new("RGBA", (W, H), NIGHT + (255,))
     glow = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     g = ImageDraw.Draw(glow)
@@ -40,8 +39,9 @@ def main() -> None:
         g.ellipse((-60 - r, -40 - r, -60 + r, -40 + r), fill=(21, 201, 143, a))
         g.ellipse((W + 40 - r, H + 30 - r, W + 40 + r, H + 30 + r), fill=(59, 110, 240, a))
     img = Image.alpha_composite(img, glow)
-    m = mark(svg, 120)
-    img.alpha_composite(m, (64, (H - 120) // 2))
+    # Omninput's icon (tools/make-icons.py writes it first), as on every screen app.
+    icon = Image.open(Path(__file__).resolve().parent.parent / "appletv/OmninputScreen/AssetsMac.xcassets/AppIcon.appiconset/icon-512@2x.png").convert("RGBA")
+    img.alpha_composite(icon.resize((140, 140), Image.LANCZOS), (54, (H - 140) // 2))
     fonts = Path("C:/Windows/Fonts")
     bold = ImageFont.truetype(str(fonts / "segoeuib.ttf"), 56)
     light = ImageFont.truetype(str(fonts / "segoeui.ttf"), 40)

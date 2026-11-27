@@ -258,15 +258,19 @@ impl Video {
                 Ok(())
             };
             let (ink, muted, green, link) = (0xE9F1F5, 0xA3B3BD, 0x2EE0A4, 0x6CC9EA);
-            // The Omninput mark (Omninput tools/brand/make-mark.py: a screen on a stand with its point), 40 by 40.
+            // Omninput's icon (tools/make-icons.py: the teal-to-blue tile with the white screen), 40 by 40.
             {
-                let m = 40.0 / 24.0 * k;
-                let (ox, oy) = (72.0 * k, 56.0 * k);
-                let white = self.d2d.CreateSolidColorBrush(&colour(ink), None).map_err(e("brush"))?;
-                let frame = D2D1_ROUNDED_RECT { rect: D2D_RECT_F { left: ox + 1.0 * m, top: oy + 2.5 * m, right: ox + 23.0 * m, bottom: oy + 13.5 * m }, radiusX: 1.75 * m, radiusY: 1.75 * m };
-                self.d2d.DrawRoundedRectangle(&frame, &white, 1.5 * m, None);
-                self.d2d.FillRectangle(&D2D_RECT_F { left: ox + 11.25 * m, top: oy + 14.25 * m, right: ox + 12.75 * m, bottom: oy + 18.5 * m }, &white);
-                self.d2d.FillEllipse(&D2D1_ELLIPSE { point: windows_numerics::Vector2 { X: ox + 12.0 * m, Y: oy + 20.0 * m }, radiusX: 2.1 * m, radiusY: 2.1 * m }, &white);
+                const TILE: &[u8] = include_bytes!("omninput-tile.bgra");
+                let props = D2D1_BITMAP_PROPERTIES1 {
+                    pixelFormat: D2D1_PIXEL_FORMAT { format: DXGI_FORMAT_B8G8R8A8_UNORM, alphaMode: D2D1_ALPHA_MODE_PREMULTIPLIED },
+                    dpiX: 96.0,
+                    dpiY: 96.0,
+                    bitmapOptions: D2D1_BITMAP_OPTIONS_NONE,
+                    colorContext: std::mem::ManuallyDrop::new(None),
+                };
+                let icon = self.d2d.CreateBitmap(D2D_SIZE_U { width: 128, height: 128 }, Some(TILE.as_ptr() as *const _), 128 * 4, &props).map_err(e("icon"))?;
+                let place = D2D_RECT_F { left: 72.0 * k, top: 56.0 * k, right: 112.0 * k, bottom: 96.0 * k };
+                self.d2d.DrawBitmap(&icon, Some(&place), 1.0, D2D1_INTERPOLATION_MODE_HIGH_QUALITY_CUBIC, None, None);
             }
             text("Omninput", 126.0, 59.0, 26.0, true, ink, 0.0, false)?;
             // The time, top right.

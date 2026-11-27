@@ -11,7 +11,8 @@ final class Resting: UIView {
     private static let link = UIColor(red: 0x6C / 255, green: 0xC9 / 255, blue: 0xEA / 255, alpha: 1)
 
     private let glows = [CAGradientLayer(), CAGradientLayer()]
-    private let mark = CAShapeLayer()
+    /// Omninput's icon (tools/make-icons.py), the image set OmninputTile.
+    private let mark = CALayer()
     private let brand = UILabel()
     private let clock = UILabel()
     private let lead = UILabel()
@@ -49,9 +50,10 @@ final class Resting: UIView {
             g.endPoint = CGPoint(x: 1, y: 1)
             layer.addSublayer(g)
         }
-        mark.fillColor = UIColor.white.cgColor
-        mark.fillRule = .evenOdd
-        mark.path = Resting.markShape()
+        mark.contents = UIImage(named: "OmninputTile")?.cgImage
+        mark.contentsGravity = .resizeAspect
+        mark.bounds = CGRect(x: 0, y: 0, width: 24, height: 24)
+        mark.anchorPoint = .zero
         layer.addSublayer(mark)
         for c in cards {
             c.backgroundColor = UIColor(red: 18 / 255, green: 28 / 255, blue: 37 / 255, alpha: 0.82)
