@@ -144,6 +144,8 @@ impl App {
             keyboard: true,
             // Its controllers go as controllers to a computer that takes them (ODP 1.1), else as keys.
             controllers: 4,
+            // The monitor's other inputs, listed by a computer on the same monitor, to switch to (ODP 1.2).
+            inputs: true,
             ..Default::default()
         };
         let (tx, events) = mpsc::channel();
@@ -191,7 +193,11 @@ impl App {
 
     /// The settings menu's lines.
     fn menu_lines(&self) -> Vec<String> {
-        vec![format!("Meeting room: {}", if self.receiver.room() { "on" } else { "off" }), "Close".into()]
+        let mut lines = vec![format!("Meeting room: {}", if self.receiver.room() { "on" } else { "off" })];
+        // The monitor's other inputs (a computer on the same monitor lists them): the monitor goes there.
+        lines.extend(self.receiver.monitor_inputs().into_iter().map(|(_, name)| format!("Switch to {name}")));
+        lines.push("Close".into());
+        lines
     }
 
     /// A key (or button, as its key) at rest: A or Enter asks for a PIN; Menu opens the settings, whose lines the d-pad
@@ -211,14 +217,21 @@ impl App {
             0x52 => self.menu = Some((chosen + count - 1) % count),
             0x51 | 0x2B => self.menu = Some((chosen + 1) % count),
             0x29 | 0x65 => self.menu = None,
-            0x28 | 0x2C => match chosen {
-                0 => {
-                    let on = !self.receiver.room();
-                    self.receiver.set_room(on);
-                    let _ = std::fs::write(data_dir().join("room"), if on { "on" } else { "off" });
+            0x28 | 0x2C => {
+                let inputs = self.receiver.monitor_inputs();
+                match chosen {
+                    0 => {
+                        let on = !self.receiver.room();
+                        self.receiver.set_room(on);
+                        let _ = std::fs::write(data_dir().join("room"), if on { "on" } else { "off" });
+                    }
+                    i if i <= inputs.len() => {
+                        self.receiver.switch_input(&inputs[i - 1].0);
+                        self.menu = None;
+                    }
+                    _ => self.menu = None,
                 }
-                _ => self.menu = None,
-            },
+            }
             _ => {}
         }
     }
@@ -237,6 +250,7 @@ impl App {
                     self.name = name;
                     self.drawn_rest = None;
                 }
+                Event::Inputs => self.drawn_rest = None,
                 Event::Problem(p) => {
                     self.problem = Some(p);
                     self.drawn_rest = None;
