@@ -117,6 +117,9 @@
     let said = null; // [text, timer]
     let started = false;
     let room = false;
+    let screenName = defaultName, screenId = "", fingerprint = "";
+    // A network part that dials out (connect-out, the LG and VIDAA apps) tells each computer who this screen is.
+    const tellIdentity = () => { if (net.identity && screenId) net.identity({ id: screenId, fp: fingerprint, name: screenName, pin: "remote" }); };
     // The computers showing, side by side in the order they started: { slot, index (its player), host }.
     let tiles = [];
     let focused = 0;
@@ -172,6 +175,9 @@
       switch (e.t) {
         case "started_screen":
           storage.set("screen.secret", e.secret);
+          screenId = e.id;
+          fingerprint = e.fingerprint;
+          tellIdentity();
           break;
         case "pin":
           pin = e.pin;
@@ -279,6 +285,7 @@
         started = true;
         if (address) ip = address >>> 0;
         const name = storage.get("screen.name") || defaultName;
+        screenName = name;
         ui.name(name);
         const secret = storage.get("screen.secret");
         core.start(name, caps, secret ? b64decode(secret) : new Uint8Array(0), storage.get("screen.known") || "[]");
@@ -323,6 +330,8 @@
         storage.set("screen.name", name);
         ui.name(name);
         core.rename(name);
+        screenName = name;
+        tellIdentity();
       },
       /** Forgets every computer paired here: each must be added again with a PIN. */
       forgetAll() {
