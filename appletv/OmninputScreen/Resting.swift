@@ -26,6 +26,29 @@ final class Resting: UIView {
     private let getIt = UILabel()
     private let footer = UILabel()
     private(set) var screenName = ""
+    #if os(iOS)
+    /// VoiceOver on an iPad or iPhone: the resting screen is one element that reads what it shows (the PIN with it);
+    /// activating it shows a PIN, and its other action opens this screen's settings (the tap and the touch and hold).
+    var onActivate: (() -> Void)?
+    var onSettings: (() -> Void)?
+    override var isAccessibilityElement: Bool { get { true } set {} }
+    override var accessibilityLabel: String? {
+        get {
+            let parts = [lead.text, name.text, problem.isHidden ? nil : problem.text, stepOne.text, stepTwo.text, pin.isHidden ? nil : pin.text, getIt.text]
+            return parts.compactMap { $0?.replacingOccurrences(of: "\n", with: " ") }.filter { !$0.isEmpty }.joined(separator: ". ")
+        }
+        set {}
+    }
+    override var accessibilityHint: String? { get { "Shows a PIN." } set {} }
+    override func accessibilityActivate() -> Bool {
+        onActivate?()
+        return true
+    }
+    override var accessibilityCustomActions: [UIAccessibilityCustomAction]? {
+        get { [UIAccessibilityCustomAction(name: "This screen's settings") { [weak self] _ in self?.onSettings?(); return true }] }
+        set {}
+    }
+    #endif
     private var isRoom = false
     /// The cards' and footer's words, with **bold** parts, set at the screen's size when laid out.
     private var stepOneText = "On your computer, open **Omninput**, then **Screens**."

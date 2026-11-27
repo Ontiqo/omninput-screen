@@ -109,6 +109,12 @@ final class ScreenController: GCEventViewController {
         let hold = UILongPressGestureRecognizer(target: self, action: #selector(held(_:)))
         hold.cancelsTouchesInView = false
         view.addGestureRecognizer(hold)
+        // The same with VoiceOver, through the resting screen's own actions.
+        waiting.onActivate = { [weak self] in
+            guard let self, !self.showing else { return }
+            odp_receiver_pairing(self.receiver, true)
+        }
+        waiting.onSettings = { [weak self] in self?.openSettings() }
         view.isMultipleTouchEnabled = true
         #if targetEnvironment(macCatalyst)
         // A Mac: the mouse moving over the picture moves the computer's pointer.
