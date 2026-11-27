@@ -9,6 +9,11 @@
     set(k, v) { try { localStorage.setItem(k, v); } catch (_) {} },
   };
   // LG's own browser says "Web0S" (webOSTV.js, shipped in the package, defines webOS anywhere).
+  // A check's options: from the address (?pair, ?computer=…, ?nopicture) or, on webOS, its launch parameters
+  // (ares-launch -p '{"pair":true}', the TV Simulator's second argument).
+  let launch = {};
+  try { launch = JSON.parse((window.PalmSystem && window.PalmSystem.launchParams) || "{}") || {}; } catch (_) {}
+  const param = (k) => (k in launch ? String(launch[k]) : new URLSearchParams(location.search).get(k));
   const lg = /Web0S|webOS/.test(navigator.userAgent) && !!(window.webOS && window.webOS.service);
   const platform = lg ? "LG TV" : /VIDAA|Hisense/i.test(navigator.userAgent) ? "Hisense TV" : "TV";
 
@@ -36,12 +41,12 @@
   let added = [];
   try { added = JSON.parse(store.get("screen.computers") || "[]"); } catch (_) {}
   // Checks in a browser: ?computer=127.0.0.1:54334 dials that one too.
-  const extra = new URLSearchParams(location.search).get("computer");
+  const extra = param("computer");
   const net = ConnectOut.ConnectOut({ ip, addresses: extra ? added.concat([extra]) : added });
   let app = null;
   const real = Player.create({ delay: (i, us) => app && app.delay(i, us), decoderFailed: (i) => app && app.decoderFailed(i) });
   // Checks in a browser without H.264 (Chromium's own builds): ?nopicture takes the frames without showing them.
-  const player = new URLSearchParams(location.search).has("nopicture")
+  const player = param("nopicture") !== null
     ? Object.assign({}, real, { start: () => true, frame: () => {} })
     : real;
   const uhd = screen.width >= 3840;
@@ -52,7 +57,7 @@
   app = Screen.App(await coreExports(), { net, ui: Ui, player, sound: Sound, storage: store }, caps, platform);
   app.start(0);
   // Checks in a browser: ?pair shows a PIN at once (no remote to press OK with).
-  if (new URLSearchParams(location.search).has("pair")) app.pair();
+  if (param("pair") !== null) app.pair();
 
   // The remote: OK held makes a meeting room's screen (at rest) or moves the keys to the next computer (several
   // showing); Back held in a meeting room sends the focused presenter away. A short press does what it always does.
