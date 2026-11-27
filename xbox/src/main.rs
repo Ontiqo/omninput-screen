@@ -15,6 +15,31 @@ use std::sync::mpsc;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
+/// The resting screen dims after this long with nothing done here (against burn-in; a button brings it back).
+const DIM_AFTER: Duration = Duration::from_secs(600);
+
+/// The resting screen's drift against burn-in: a new place each minute, round a small circle of eight (layout units).
+fn drift() -> (f32, f32) {
+    const PLACES: [(f32, f32); 8] = [(0.0, 0.0), (10.0, 4.0), (14.0, -6.0), (4.0, -12.0), (-8.0, -10.0), (-14.0, 0.0), (-10.0, 10.0), (2.0, 12.0)];
+    let minute = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() / 60).unwrap_or(0);
+    PLACES[(minute % 8) as usize]
+}
+
+/// A line in the app's own log (LocalState\omninput-screen.log on the console, read through Device Portal), or on
+/// standard error in a desktop window.
+pub fn log(line: &str) {
+    let folder = windows::Storage::ApplicationData::Current().and_then(|d| d.LocalFolder()).and_then(|f| f.Path());
+    match folder {
+        Ok(p) => {
+            use std::io::Write;
+            if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(std::path::Path::new(&p.to_string()).join("omninput-screen.log")) {
+                let _ = writeln!(f, "{line}");
+            }
+        }
+        Err(_) => eprintln!("{line}"),
+    }
+}
+
 /// The app's state between frames, whichever window it draws in.
 struct App {
     receiver: Receiver,
@@ -29,6 +54,8 @@ struct App {
     /// The computer showing now (its slot), and whether the decoder needs a key frame.
     showing: Option<u32>,
     drawn_rest: Option<Instant>,
+    /// When someone last did something here (a button, a cast ending): the resting screen dims after a quiet spell.
+    active: Instant,
     /// When this app last opened pairing by itself.
     opened: Option<Instant>,
     /// The DNS-SD registration (kept while the app runs).
@@ -135,13 +162,15 @@ impl App {
         })?;
         let address = local_ip().map(|ip| format!("{ip}:{}", receiver.port())).unwrap_or_default();
         let name = receiver.name();
-        let announced = announce(&name, receiver.port(), &receiver.fingerprint()).map_err(|e| eprintln!("announce: {e}")).ok();
+        // --local (checks): loopback only, so not announced either (announcing listens on the network).
+        let local = std::env::args().any(|a| a == "--local");
+        let announced = if local { None } else { announce(&name, receiver.port(), &receiver.fingerprint()).map_err(|e| eprintln!("announce: {e}")).ok() };
         let sound = audio::Sound::new().map_err(|e| eprintln!("{e}")).ok();
         // Checks: --pair opens pairing at once (no controller to press A with).
         if std::env::args().any(|a| a == "--pair") {
             receiver.pairing(true);
         }
-        Ok(App { receiver, events, video, sound, pad: pad::Pad::default(), name, pin: None, address, problem: None, showing: None, drawn_rest: None, opened: None, _announced: announced })
+        Ok(App { receiver, events, video, sound, pad: pad::Pad::default(), name, pin: None, address, problem: None, showing: None, drawn_rest: None, active: Instant::now(), opened: None, _announced: announced })
     }
 
     /// One turn: what the receiver said, the controller, and the picture. Returns quickly.
@@ -181,6 +210,7 @@ impl App {
                     }
                 }
                 Event::Stopped { slot, .. } if Some(slot) == self.showing => {
+                    self.active = Instant::now();
                     self.showing = None;
                     self.video.stop();
                     self.drawn_rest = None;
@@ -199,6 +229,11 @@ impl App {
             }
         }
         for (usage, down) in self.pad.changes() {
+            // A button wakes a dimmed resting screen.
+            if self.active.elapsed() > DIM_AFTER {
+                self.drawn_rest = None;
+            }
+            self.active = Instant::now();
             if as_controllers {
                 continue;
             }
@@ -215,7 +250,7 @@ impl App {
         }
         // At rest: the resting screen, redrawn when it changes and every few seconds.
         if self.showing.is_none() && self.drawn_rest.is_none_or(|t| t.elapsed() > Duration::from_secs(5)) {
-            let r = video::Resting { name: &self.name, pin: self.pin.as_deref(), address: &self.address, problem: self.problem.as_deref() };
+            let r = video::Resting { name: &self.name, pin: self.pin.as_deref(), address: &self.address, problem: self.problem.as_deref(), shift: drift(), dim: self.active.elapsed() > DIM_AFTER };
             if let Err(err) = self.video.rest(&r) {
                 eprintln!("{err}");
             }

@@ -34,6 +34,8 @@ pub struct Video {
     manager: IMFDXGIDeviceManager,
     d2d: ID2D1DeviceContext,
     write: IDWriteFactory,
+    /// The text's font: the first of the wanted ones the system has (the console may not have Segoe UI).
+    family: Vec<u16>,
     /// The swap chain's size.
     pub size: (u32, u32),
     decoder: Option<Decoder>,
@@ -49,6 +51,9 @@ pub struct Resting<'a> {
     pub pin: Option<&'a str>,
     pub address: &'a str,
     pub problem: Option<&'a str>,
+    /// Against burn-in: the layout's drift (in the 1280 x 720 layout's units), and dimmed after a quiet spell.
+    pub shift: (f32, f32),
+    pub dim: bool,
 }
 
 impl Video {
@@ -67,9 +72,19 @@ impl Video {
             let video = device.cast::<ID3D11VideoDevice>().ok().zip(context.cast::<ID3D11VideoContext>().ok());
             let dxgi: IDXGIDevice = device.cast().map_err(e("DXGI device"))?;
             let factory: IDXGIFactory2 = dxgi.GetAdapter().map_err(e("adapter"))?.GetParent().map_err(e("DXGI factory"))?;
+            // The console's window can be tiny when this starts, and a swap chain sized from it (0 x 0) was drawn small and
+            // stretched to the TV, blurred (Xbox Series X, 2026-11-27): there, the display's own pixels, 1080p if unknown.
+            let (sw, sh) = match &target {
+                Target::Core(_) => windows::Graphics::Display::DisplayInformation::GetForCurrentView()
+                    .and_then(|d| Ok((d.ScreenWidthInRawPixels()?, d.ScreenHeightInRawPixels()?)))
+                    .ok()
+                    .filter(|(w, h)| *w >= 1280 && *h >= 720)
+                    .unwrap_or((1920, 1080)),
+                Target::Hwnd(_) => (0, 0),
+            };
             let desc = DXGI_SWAP_CHAIN_DESC1 {
-                Width: 0,
-                Height: 0,
+                Width: sw,
+                Height: sh,
                 Format: DXGI_FORMAT_B8G8R8A8_UNORM,
                 SampleDesc: DXGI_SAMPLE_DESC { Count: 1, Quality: 0 },
                 BufferUsage: DXGI_USAGE_RENDER_TARGET_OUTPUT,
@@ -86,6 +101,7 @@ impl Video {
             }
             .map_err(e("swap chain"))?;
             let sd = swap.GetDesc1().map_err(e("swap chain size"))?;
+            crate::log(&format!("swap chain {}x{}", sd.Width, sd.Height));
             let mut token = 0u32;
             let mut manager = None;
             MFCreateDXGIDeviceManager(&mut token, &mut manager).map_err(e("device manager"))?;
@@ -94,7 +110,9 @@ impl Video {
             let d2f: ID2D1Factory1 = D2D1CreateFactory(D2D1_FACTORY_TYPE_MULTI_THREADED, None).map_err(e("Direct2D"))?;
             let d2d = d2f.CreateDevice(&dxgi).map_err(e("Direct2D device"))?.CreateDeviceContext(D2D1_DEVICE_CONTEXT_OPTIONS_NONE).map_err(e("Direct2D context"))?;
             let write: IDWriteFactory = DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED).map_err(e("DirectWrite"))?;
-            Ok(Video { save_rest: None, save_show: None, _device: device, _context: context, video, swap, manager, d2d, write, size: (sd.Width, sd.Height), decoder: None, processor: None })
+            let (family, fonts) = font_family(&write);
+            crate::log(&format!("fonts: {fonts}; text in {}", String::from_utf16_lossy(&family[..family.len().saturating_sub(1)])));
+            Ok(Video { save_rest: None, save_show: None, _device: device, _context: context, video, swap, manager, d2d, write, family, size: (sd.Width, sd.Height), decoder: None, processor: None })
         }
     }
 
@@ -191,16 +209,35 @@ impl Video {
             let (w, h) = (self.size.0 as f32, self.size.1 as f32);
             let k = w / 1280.0;
             let colour = |rgb: u32| D2D1_COLOR_F { r: ((rgb >> 16) & 255) as f32 / 255.0, g: ((rgb >> 8) & 255) as f32 / 255.0, b: (rgb & 255) as f32 / 255.0, a: 1.0 };
+            let rgba = |rgb: u32, a: f32| D2D1_COLOR_F { a, ..colour(rgb) };
             self.d2d.BeginDraw();
-            self.d2d.Clear(Some(&colour(0x0E1A22)));
+            // As the TV apps draw it (Android's Resting.kt): night, a green glow top left and a blue one bottom right.
+            self.d2d.Clear(Some(&colour(0x0A1016)));
+            for (cx, cy, radius, rgb, a) in [(0.18, 0.2, 0.6, 0x15C98F, 41.0 / 255.0), (0.85, 0.9, 0.65, 0x3B6EF0, 56.0 / 255.0)] {
+                let stops = [D2D1_GRADIENT_STOP { position: 0.0, color: rgba(rgb, a) }, D2D1_GRADIENT_STOP { position: 1.0, color: rgba(rgb, 0.0) }];
+                let base: &ID2D1RenderTarget = &self.d2d;
+                let collection = base.CreateGradientStopCollection(&stops, D2D1_GAMMA_2_2, D2D1_EXTEND_MODE_CLAMP).map_err(e("glow"))?;
+                let props = D2D1_RADIAL_GRADIENT_BRUSH_PROPERTIES {
+                    center: windows_numerics::Vector2 { X: w * cx, Y: h * cy },
+                    gradientOriginOffset: windows_numerics::Vector2 { X: 0.0, Y: 0.0 },
+                    radiusX: w * radius,
+                    radiusY: w * radius,
+                };
+                let glow = self.d2d.CreateRadialGradientBrush(&props, None, &collection).map_err(e("glow"))?;
+                self.d2d.FillRectangle(&D2D_RECT_F { left: 0.0, top: 0.0, right: w, bottom: h }, &glow);
+            }
+            // Everything over the background drifts a little (against burn-in).
+            self.d2d.SetTransform(&windows_numerics::Matrix3x2 { M11: 1.0, M12: 0.0, M21: 0.0, M22: 1.0, M31: r.shift.0 * k, M32: r.shift.1 * k });
             // Each piece of text at its place in the 1280 x 720 layout, wrapped within `width` (0: to the right margin).
-            let text = |s: &str, x: f32, y: f32, size: f32, bold: bool, rgb: u32, width: f32| -> R<()> {
-                let font: Vec<u16> = "Segoe UI".encode_utf16().chain([0]).collect();
+            let text = |s: &str, x: f32, y: f32, size: f32, bold: bool, rgb: u32, width: f32, right_aligned: bool| -> R<()> {
                 let locale: Vec<u16> = "en-us".encode_utf16().chain([0]).collect();
                 let format = self
                     .write
-                    .CreateTextFormat(PCWSTR(font.as_ptr()), None, if bold { DWRITE_FONT_WEIGHT_BOLD } else { DWRITE_FONT_WEIGHT_NORMAL }, DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH_NORMAL, size * k, PCWSTR(locale.as_ptr()))
+                    .CreateTextFormat(PCWSTR(self.family.as_ptr()), None, if bold { DWRITE_FONT_WEIGHT_BOLD } else { DWRITE_FONT_WEIGHT_NORMAL }, DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH_NORMAL, size * k, PCWSTR(locale.as_ptr()))
                     .map_err(e("font"))?;
+                if right_aligned {
+                    let _ = format.SetTextAlignment(DWRITE_TEXT_ALIGNMENT_TRAILING);
+                }
                 let brush = self.d2d.CreateSolidColorBrush(&colour(rgb), None).map_err(e("brush"))?;
                 let words: Vec<u16> = s.encode_utf16().collect();
                 let right = if width > 0.0 { (x + width) * k } else { w - 72.0 * k };
@@ -208,26 +245,60 @@ impl Video {
                 self.d2d.DrawText(&words, &format, &rect, &brush, D2D1_DRAW_TEXT_OPTIONS_NONE, DWRITE_MEASURING_MODE_NATURAL);
                 Ok(())
             };
+            // A card: rounded, nearly opaque, a fine edge.
+            let card = |x: f32, y: f32, cw: f32, ch: f32| -> R<()> {
+                let shape = D2D1_ROUNDED_RECT { rect: D2D_RECT_F { left: x * k, top: y * k, right: (x + cw) * k, bottom: (y + ch) * k }, radiusX: 18.0 * k, radiusY: 18.0 * k };
+                let fill = self.d2d.CreateSolidColorBrush(&rgba(0x121C25, 209.0 / 255.0), None).map_err(e("brush"))?;
+                let edge = self.d2d.CreateSolidColorBrush(&colour(0x22303B), None).map_err(e("brush"))?;
+                self.d2d.FillRoundedRectangle(&shape, &fill);
+                self.d2d.DrawRoundedRectangle(&shape, &edge, k.max(1.0), None);
+                Ok(())
+            };
             let (ink, muted, green, link) = (0xE9F1F5, 0xA3B3BD, 0x2EE0A4, 0x6CC9EA);
-            text("Omninput", 72.0, 56.0, 26.0, true, ink, 0.0)?;
-            text("This screen is", 72.0, 196.0, 22.0, false, muted, 0.0)?;
-            text(r.name, 72.0, 226.0, 72.0, true, ink, 0.0)?;
-            if let Some(p) = r.problem {
-                text(p, 72.0, 330.0, 22.0, false, 0xFFB4A8, 0.0)?;
+            // The Omninput mark (Omninput tools/brand/make-mark.py: a screen on a stand with its point), 40 by 40.
+            {
+                let m = 40.0 / 24.0 * k;
+                let (ox, oy) = (72.0 * k, 56.0 * k);
+                let white = self.d2d.CreateSolidColorBrush(&colour(ink), None).map_err(e("brush"))?;
+                let frame = D2D1_ROUNDED_RECT { rect: D2D_RECT_F { left: ox + 1.0 * m, top: oy + 2.5 * m, right: ox + 23.0 * m, bottom: oy + 13.5 * m }, radiusX: 1.75 * m, radiusY: 1.75 * m };
+                self.d2d.DrawRoundedRectangle(&frame, &white, 1.5 * m, None);
+                self.d2d.FillRectangle(&D2D_RECT_F { left: ox + 11.25 * m, top: oy + 14.25 * m, right: ox + 12.75 * m, bottom: oy + 18.5 * m }, &white);
+                self.d2d.FillEllipse(&D2D1_ELLIPSE { point: windows_numerics::Vector2 { X: ox + 12.0 * m, Y: oy + 20.0 * m }, radiusX: 2.1 * m, radiusY: 2.1 * m }, &white);
             }
-            text("1", 94.0, 420.0, 34.0, true, green, 0.0)?;
-            text("On your computer, open Omninput, then Screens.", 94.0, 470.0, 22.0, false, ink, 380.0)?;
-            text("2", 560.0, 420.0, 34.0, true, green, 0.0)?;
+            text("Omninput", 126.0, 59.0, 26.0, true, ink, 0.0, false)?;
+            // The time, top right.
+            let now = windows::Win32::System::SystemInformation::GetLocalTime();
+            let hour = if now.wHour % 12 == 0 { 12 } else { now.wHour % 12 };
+            text(&format!("{hour}:{:02} {}", now.wMinute, if now.wHour < 12 { "am" } else { "pm" }), 900.0, 62.0, 26.0, false, muted, 308.0, true)?;
+            text("This screen is", 72.0, 196.0, 22.0, false, muted, 0.0, false)?;
+            text(r.name, 72.0, 222.0, 84.0, true, ink, 0.0, false)?;
+            if let Some(p) = r.problem {
+                text(p, 72.0, 334.0, 22.0, false, 0xFFB4A8, 0.0, false)?;
+            }
+            // Two cards for the steps, and one on the right for getting Omninput.
+            card(72.0, 420.0, 300.0, 212.0)?;
+            text("1", 94.0, 442.0, 34.0, true, green, 0.0, false)?;
+            text("On your computer, open Omninput, then Screens.", 94.0, 490.0, 22.0, false, ink, 256.0, false)?;
+            card(394.0, 420.0, 300.0, 212.0)?;
+            text("2", 416.0, 442.0, 34.0, true, green, 0.0, false)?;
             match r.pin {
                 Some(pin) => {
-                    text("Type this PIN on the computer:", 560.0, 470.0, 22.0, false, ink, 600.0)?;
-                    text(&format!("{} {}", &pin[..pin.len().min(3)], &pin[pin.len().min(3)..]), 560.0, 510.0, 64.0, true, green, 0.0)?;
+                    text("Type this PIN on the computer:", 416.0, 490.0, 22.0, false, ink, 256.0, false)?;
+                    text(&format!("{} {}", &pin[..pin.len().min(3)], &pin[pin.len().min(3)..]), 416.0, 548.0, 52.0, true, green, 0.0, false)?;
                 }
-                None => text(&format!("Choose {}. Press A here if it asks for a PIN.", r.name), 560.0, 470.0, 22.0, false, ink, 600.0)?,
+                None => text(&format!("Choose {}. Press A here if it asks for a PIN.", r.name), 416.0, 490.0, 22.0, false, ink, 256.0, false)?,
             }
-            text("No Omninput yet? omninput.app/get", 72.0, 610.0, 19.0, false, link, 0.0)?;
+            card(908.0, 420.0, 300.0, 96.0)?;
+            text("No Omninput yet?", 930.0, 440.0, 19.0, false, ink, 256.0, false)?;
+            text("omninput.app/get", 930.0, 466.0, 19.0, false, link, 256.0, false)?;
             if !r.address.is_empty() {
-                text(&format!("Not listed? Add it by address: {}", r.address), 72.0, 660.0, 18.0, false, muted, 0.0)?;
+                text(&format!("Not listed? Add it by address: {}", r.address), 72.0, 654.0, 18.0, false, muted, 0.0, false)?;
+            }
+            self.d2d.SetTransform(&windows_numerics::Matrix3x2 { M11: 1.0, M12: 0.0, M21: 0.0, M22: 1.0, M31: 0.0, M32: 0.0 });
+            // After a quiet spell: dimmed, still readable (a button brings it back).
+            if r.dim {
+                let shade = self.d2d.CreateSolidColorBrush(&rgba(0x000000, 0.55), None).map_err(e("brush"))?;
+                self.d2d.FillRectangle(&D2D_RECT_F { left: 0.0, top: 0.0, right: w, bottom: h }, &shade);
             }
             self.d2d.EndDraw(None, None).map_err(e("draw"))?;
             self.d2d.SetTarget(None);
@@ -238,6 +309,37 @@ impl Video {
             self.swap.Present(1, DXGI_PRESENT(0)).ok().map_err(e("present"))?;
             Ok(())
         }
+    }
+}
+
+/// The first of the fonts the resting screen wants that this system has (Segoe UI on Windows; the console's own
+/// otherwise), as a NUL-ended name, and how many families the system lists.
+fn font_family(write: &IDWriteFactory) -> (Vec<u16>, u32) {
+    let wanted = ["Segoe UI", "Segoe UI Variable Text", "Segoe Xbox Regular", "Bahnschrift", "Arial"];
+    let fallback = || "Segoe UI".encode_utf16().chain([0]).collect::<Vec<u16>>();
+    unsafe {
+        let mut collection = None;
+        if write.GetSystemFontCollection(&mut collection, false).is_err() {
+            return (fallback(), 0);
+        }
+        let Some(c) = collection else { return (fallback(), 0) };
+        let count = c.GetFontFamilyCount();
+        for name in wanted {
+            let w: Vec<u16> = name.encode_utf16().chain([0]).collect();
+            let (mut index, mut exists) = (0u32, windows::core::BOOL(0));
+            if c.FindFamilyName(PCWSTR(w.as_ptr()), &mut index, &mut exists).is_ok() && exists.as_bool() {
+                return (w, count);
+            }
+        }
+        // None of them: the system's first family, by its own name.
+        if let Ok(names) = c.GetFontFamily(0).and_then(|f| f.GetFamilyNames()) {
+            let len = names.GetStringLength(0).unwrap_or(0);
+            let mut buf = vec![0u16; len as usize + 1];
+            if names.GetString(0, &mut buf).is_ok() {
+                return (buf, count);
+            }
+        }
+        (fallback(), count)
     }
 }
 
