@@ -10,6 +10,7 @@
 mod audio;
 mod input;
 mod pad;
+mod text;
 mod video;
 
 use odp_receiver::{Config, Event, Receiver};
@@ -85,6 +86,11 @@ struct App {
     menu: Option<usize>,
     /// "Forget the computers paired here" chosen once: the line asks to press A again.
     forgetting: bool,
+    /// A name being typed on the console's keyboard (Rename this screen), and what it showed last.
+    naming: Option<text::Entry>,
+    naming_shown: String,
+    /// The keyboard closed with this typed: the first line asks whether to keep it.
+    keep_name: Option<String>,
     /// The DNS-SD registration (kept while the app runs).
     _announced: Option<windows::Networking::Sockets::StreamSocketListener>,
 }
@@ -218,12 +224,17 @@ impl App {
         if std::env::args().any(|a| a == "--pair") {
             receiver.pairing(true);
         }
-        Ok(App { receiver, events, video, sound, pad: pad::Pad::default(), input: Default::default(), modifiers: 0, menu: std::env::args().any(|a| a == "--menu").then_some(0), forgetting: false, name, pin: None, address, problem: None, showing: None, started: Vec::new(), drawn_rest: None, active: Instant::now(), opened: None, _announced: announced })
+        Ok(App { receiver, events, video, sound, pad: pad::Pad::default(), input: Default::default(), modifiers: 0, menu: std::env::args().any(|a| a == "--menu").then_some(0), forgetting: false, naming: None, naming_shown: String::new(), keep_name: None, name, pin: None, address, problem: None, showing: None, started: Vec::new(), drawn_rest: None, active: Instant::now(), opened: None, _announced: announced })
     }
 
     /// The settings menu's lines.
     fn menu_lines(&self) -> Vec<String> {
-        let mut lines = vec![format!("Meeting room: {}", if self.receiver.room() { "on" } else { "off" })];
+        let first = match (&self.keep_name, &self.naming) {
+            (Some(t), _) => format!("Keep the name {t}? A keeps it, B leaves it"),
+            (None, Some(e)) => format!("Name: {}_", e.text()),
+            (None, None) => "Rename this screen…".to_string(),
+        };
+        let mut lines = vec![first, format!("Meeting room: {}", if self.receiver.room() { "on" } else { "off" })];
         // The monitor's other inputs (a computer on the same monitor lists them): the monitor goes there.
         lines.extend(self.receiver.monitor_inputs().into_iter().map(|(_, name)| format!("Switch to {name}")));
         // Once a computer is paired here (a console given away or moved): A twice, the second to be sure.
@@ -251,8 +262,23 @@ impl App {
             }
             return;
         };
+        // While the console's keyboard is up, it has the controller.
+        if self.naming.is_some() {
+            return;
+        }
         let count = self.menu_lines().len();
-        let forget_line = (self.receiver.hosts().len() > 0).then(|| 1 + self.receiver.monitor_inputs().len());
+        let forget_line = (!self.receiver.hosts().is_empty()).then(|| 2 + self.receiver.monitor_inputs().len());
+        // A name typed and the keyboard closed: A keeps it, B (or moving away) leaves it.
+        if let Some(t) = self.keep_name.take() {
+            if chosen == 0 && matches!(usage, 0x28 | 0x2C) {
+                self.receiver.rename(&t);
+                log(&format!("renamed: {t}"));
+                return;
+            }
+            if matches!(usage, 0x29 | 0x65) {
+                return;
+            }
+        }
         // Moving off the line (or closing) takes the "press A again" back.
         if !(matches!(usage, 0x28 | 0x2C) && Some(chosen) == forget_line) {
             self.forgetting = false;
@@ -277,15 +303,26 @@ impl App {
                     return;
                 }
                 match chosen {
-                    0 => {
+                    // Rename: the console's keyboard opens with the name in it.
+                    0 => match text::Entry::start(&self.name) {
+                        Ok(e) => {
+                            self.naming_shown = e.text();
+                            self.naming = Some(e);
+                        }
+                        Err(e) => {
+                            log(&format!("keyboard: {e}"));
+                            self.problem = Some(("The console's keyboard didn't open. Rename this screen from a computer: Omninput, Screens.".into(), Instant::now()));
+                        }
+                    },
+                    1 => {
                         let on = !self.receiver.room();
                         self.receiver.set_room(on);
                         let _ = std::fs::write(data_dir().join("room"), if on { "on" } else { "off" });
                     }
-                    i if i <= inputs.len() => {
+                    i if i >= 2 && i - 1 <= inputs.len() => {
                         // Said on the resting screen for a minute: the monitor stays here when the computer can't be
                         // reached, and a request the computer took but didn't carry out shouldn't look like nothing.
-                        let (id, input) = &inputs[i - 1];
+                        let (id, input) = &inputs[i - 2];
                         let owner = self.receiver.input_owner(id);
                         let line = match (self.receiver.switch_input(id), owner) {
                             (true, Some(o)) => format!("Asked {o} to switch to {input}. Still here? Check Omninput on {o}."),
@@ -327,6 +364,22 @@ impl App {
 
     /// One turn: what the receiver said, the controller, and the picture. Returns quickly.
     fn step(&mut self) {
+        // A name being typed: drawn as it changes; once the keyboard closes, the menu asks whether to keep it.
+        if let Some(e) = &self.naming {
+            let typed = e.text();
+            if e.closed() {
+                let t = typed.trim().to_string();
+                self.naming = None;
+                if !t.is_empty() && t != self.name {
+                    self.keep_name = Some(t);
+                }
+                self.menu = Some(0);
+                self.drawn_rest = None;
+            } else if typed != self.naming_shown {
+                self.naming_shown = typed;
+                self.drawn_rest = None;
+            }
+        }
         let mut busy = false;
         while let Ok(e) = self.events.recv_timeout(Duration::from_millis(if busy { 0 } else { 8 })) {
             busy = true;
