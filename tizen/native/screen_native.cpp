@@ -23,6 +23,7 @@
 #include <sys/socket.h>
 #include <unistd.h>
 
+#include <algorithm>
 #include <atomic>
 #include <cerrno>
 #include <chrono>
@@ -417,14 +418,18 @@ using samsung::wasm::Seconds;
 
 enum PlayerEvent { kReady = 1, kTrackClosed = 2, kNeedKey = 3, kPlayerError = 4 };
 
-void tell(int what, int value) {
-  EM_ASM({ Module.onPlayer($0, $1); }, what, value);
+// To the page: what happened to tile `index`'s player.
+void tell(int what, int index, int value) {
+  EM_ASM({ Module.onPlayer($0, $1, $2); }, what, index, value);
 }
 
+// One player per tile (several computers side by side), each on its own <video>.
+constexpr int kTiles = 4;
 struct Player;
-Player* g_player = nullptr;
+Player* g_players[kTiles] = {};
 
 struct Player : samsung::wasm::ElementaryMediaStreamSourceListener, samsung::wasm::ElementaryMediaTrackListener {
+  int index = 0;
   std::string codec;
   uint32_t w, h, fps;
   std::unique_ptr<samsung::html::HTMLMediaElement> element;
@@ -454,32 +459,34 @@ struct Player : samsung::wasm::ElementaryMediaStreamSourceListener, samsung::was
     };
     auto added = source->AddTrack(cfg);
     if (!added) {
-      tell(kPlayerError, -1);
+      tell(kPlayerError, index, -1);
       return;
     }
     track = std::move(*added);
     track.SetListener(this);
-    source->Open([](OperationResult r) {
-      if (r != OperationResult::kSuccess) tell(kPlayerError, int(r));
+    int i = index;
+    source->Open([i](OperationResult r) {
+      if (r != OperationResult::kSuccess) tell(kPlayerError, i, int(r));
     });
   }
 
   // Low-latency modes play first; the track opens once playing.
   void OnSourceOpenPending() override {
-    element->Play([](OperationResult r) {
-      if (r != OperationResult::kSuccess) tell(kPlayerError, int(r));
+    int i = index;
+    element->Play([i](OperationResult r) {
+      if (r != OperationResult::kSuccess) tell(kPlayerError, i, int(r));
     });
   }
 
   void OnTrackOpen() override {
     need_key = true;
     open = true;
-    tell(kReady, 0);
+    tell(kReady, index, 0);
   }
 
   void OnTrackClosed(ElementaryMediaTrack::CloseReason reason) override {
     open = false;
-    tell(kTrackClosed, int(reason));
+    tell(kTrackClosed, index, int(reason));
   }
 
   void OnSessionIdChanged(samsung::wasm::SessionId id) override { session = id; }
@@ -487,6 +494,7 @@ struct Player : samsung::wasm::ElementaryMediaStreamSourceListener, samsung::was
 
 // Frames waiting for the player's thread.
 struct Frame {
+  int index;
   std::vector<uint8_t> data;
   bool key;
 };
@@ -503,12 +511,13 @@ void* playing(void*) {
       f = std::move(g_frames.front());
       g_frames.pop_front();
     }
-    Player* p = g_player;
+    if (f.index < 0 || f.index >= kTiles) continue;
+    Player* p = g_players[f.index];
     if (!p) continue;
     std::lock_guard<std::mutex> g(p->lock);
     if (!p->open) continue;
     if (p->need_key && !f.key) {
-      emscripten_async_run_in_main_runtime_thread(EM_FUNC_SIG_VII, tell, int(kNeedKey), 0);
+      emscripten_async_run_in_main_runtime_thread(EM_FUNC_SIG_VIII, tell, int(kNeedKey), f.index, 0);
       continue;
     }
     // The app keeps the clock in the low-latency modes: each frame is stamped with when it arrived.
@@ -528,7 +537,7 @@ void* playing(void*) {
       p->need_key = false;
     } else {
       p->need_key = true;
-      emscripten_async_run_in_main_runtime_thread(EM_FUNC_SIG_VII, tell, int(kNeedKey), 1);
+      emscripten_async_run_in_main_runtime_thread(EM_FUNC_SIG_VIII, tell, int(kNeedKey), f.index, 1);
     }
   }
   return nullptr;
@@ -583,27 +592,36 @@ EMSCRIPTEN_KEEPALIVE int np_player_level() {
   return 2;
 }
 
-// A computer starts showing: the player for its codec ("h264" or "hevc") and picture. The same player stays for the
-// next computer with the same codec (each frame carries its size); another codec makes it again.
-EMSCRIPTEN_KEEPALIVE int np_player_start(const char* codec, int w, int h, int fps) {
-  if (g_player && g_player->codec == codec) {
-    std::lock_guard<std::mutex> g(g_player->lock);
-    g_player->w = uint32_t(w);
-    g_player->h = uint32_t(h);
-    g_player->fps = uint32_t(fps);
-    g_player->need_key = true;
+// Takes tile `index`'s player down (its decoder is free again).
+void close_player(int index) {
+  Player* old = g_players[index];
+  if (!old) return;
+  {
+    std::lock_guard<std::mutex> g(old->lock);
+    g_players[index] = nullptr;
+    old->open = false;
+  }
+  delete old;
+}
+
+// A computer starts showing in tile `index` (0..3): the player for its codec ("h264" or "hevc") and picture, on
+// <video id="picture"> (tile 0) or "picture1" … "picture3". The same player stays for the next computer in that tile
+// with the same codec (each frame carries its size); another codec makes it again. -1: the TV gave no player (a
+// second picture where it plays only one).
+EMSCRIPTEN_KEEPALIVE int np_player_start(int index, const char* codec, int w, int h, int fps) {
+  if (index < 0 || index >= kTiles) return -1;
+  Player* cur = g_players[index];
+  if (cur && cur->codec == codec) {
+    std::lock_guard<std::mutex> g(cur->lock);
+    cur->w = uint32_t(w);
+    cur->h = uint32_t(h);
+    cur->fps = uint32_t(fps);
+    cur->need_key = true;
     return 0;
   }
-  if (g_player) {
-    Player* old = g_player;
-    {
-      std::lock_guard<std::mutex> g(old->lock);
-      g_player = nullptr;
-      old->open = false;
-    }
-    delete old;
-  }
+  close_player(index);
   auto* p = new Player();
+  p->index = index;
   p->codec = codec;
   p->w = uint32_t(w);
   p->h = uint32_t(h);
@@ -611,7 +629,8 @@ EMSCRIPTEN_KEEPALIVE int np_player_start(const char* codec, int w, int h, int fp
   auto v = samsung::wasm::EmssVersionInfo::Create();
   auto latency = v.has_ultra_low_latency ? ElementaryMediaStreamSource::LatencyMode::kUltraLow
                                          : ElementaryMediaStreamSource::LatencyMode::kLow;
-  p->element = std::make_unique<samsung::html::HTMLMediaElement>("picture");
+  std::string id = index == 0 ? "picture" : "picture" + std::to_string(index);
+  p->element = std::make_unique<samsung::html::HTMLMediaElement>(id.c_str());
   p->source = std::make_unique<ElementaryMediaStreamSource>(
       latency, ElementaryMediaStreamSource::RenderingMode::kMediaElement);
   if (!p->source->IsValid()) {
@@ -619,27 +638,31 @@ EMSCRIPTEN_KEEPALIVE int np_player_start(const char* codec, int w, int h, int fp
     return -1;
   }
   p->source->SetListener(p);
-  g_player = p;
+  g_players[index] = p;
   p->element->SetSrc(p->source.get());
   return 0;
 }
 
-// A frame for the player (Annex B access unit).
-EMSCRIPTEN_KEEPALIVE void np_player_frame(const uint8_t* data, int n, int key) {
+// A frame for tile `index`'s player (Annex B access unit).
+EMSCRIPTEN_KEEPALIVE void np_player_frame(int index, const uint8_t* data, int n, int key) {
   {
     std::lock_guard<std::mutex> g(g_frames_lock);
-    // Pictures that wait are late: keep the queue short (a key frame starts it again).
-    if (g_frames.size() > 8) g_frames.clear();
-    g_frames.push_back({std::vector<uint8_t>(data, data + n), key != 0});
+    // Pictures that wait are late: keep the queue short (a key frame starts each tile again).
+    if (g_frames.size() > 8 * kTiles) g_frames.clear();
+    g_frames.push_back({index, std::vector<uint8_t>(data, data + n), key != 0});
   }
   g_frames_ready.notify_one();
 }
 
-// The computer stopped showing: frames stop; the player stays for the next one.
-EMSCRIPTEN_KEEPALIVE void np_player_stop() {
-  std::lock_guard<std::mutex> g(g_frames_lock);
-  g_frames.clear();
-  if (g_player) g_player->need_key = true;
+// Tile `index`'s computer stopped showing: its frames stop and its player goes.
+EMSCRIPTEN_KEEPALIVE void np_player_close(int index) {
+  if (index < 0 || index >= kTiles) return;
+  {
+    std::lock_guard<std::mutex> g(g_frames_lock);
+    g_frames.erase(std::remove_if(g_frames.begin(), g_frames.end(), [index](const Frame& f) { return f.index == index; }),
+                   g_frames.end());
+  }
+  close_player(index);
 }
 
 }  // extern "C"

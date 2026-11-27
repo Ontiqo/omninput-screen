@@ -22,7 +22,8 @@ html, body {
   cursor: none;
 }
 
-#picture {
+/* The pictures: one per computer showing, side by side (screen.js lays them out). */
+#tiles video {
   position: absolute;
   left: 0;
   top: 0;
@@ -30,10 +31,13 @@ html, body {
   height: 100%;
   object-fit: contain;
   background: #000;
-  visibility: hidden;
+  box-sizing: border-box;
+  display: none;
 }
-
-body.showing #picture { visibility: visible; }
+#tiles { visibility: hidden; }
+body.showing #tiles { visibility: visible; }
+/* With several, the one the remote's keys go to. */
+#tiles video.focused { border: 4px solid var(--green); }
 body.showing #resting { display: none; }
 
 #resting {

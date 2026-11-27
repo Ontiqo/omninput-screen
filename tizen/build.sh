@@ -42,7 +42,7 @@ native() {
   $emcc -O2 -std=c++17 "$here/native/screen_native.cpp" -o "$out/tv.js" \
     -s WASM=1 -s USE_PTHREADS=1 -s PTHREAD_POOL_SIZE=4 -pthread \
     -s ENVIRONMENT_MAY_BE_TIZEN -s TOTAL_MEMORY=67108864 -s NO_EXIT_RUNTIME=1 \
-    -s "EXPORTED_FUNCTIONS=['_main','_np_start','_np_alloc','_np_free','_np_send','_np_send_media','_np_close','_np_send_mdns','_np_player_level','_np_player_start','_np_player_frame','_np_player_stop']"
+    -s "EXPORTED_FUNCTIONS=['_main','_np_start','_np_alloc','_np_free','_np_send','_np_send_media','_np_close','_np_send_mdns','_np_player_level','_np_player_start','_np_player_frame','_np_player_close']"
 }
 
 package() {

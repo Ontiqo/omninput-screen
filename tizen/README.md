@@ -12,14 +12,18 @@ and its WASM Player came with the 2021 models.
 
 - `core/` (Rust, WebAssembly `core.wasm`): odp's web receiver (`odp-web`: pairing, encryption, the shared clock,
   frames, NACKs) once for each computer connected, plus the screen's part: one PIN for every connection, which runs out
-  after five minutes; one computer showing at a time (a new one takes over from the one before); a computer silent for
-  20 s taken off the screen; problems in plain words, as the reference receiver says them; and the DNS-SD announcement,
+  after five minutes; up to four computers side by side (the newest focused: the remote's keys, the sound and the game
+  controllers go to it), as many as the TV plays at once (when it refuses another picture, the one showing longest
+  makes way, and the screen says so); a meeting room (a PIN always showing, each guest forgotten once it has shown and
+  left); owners watching and ending who shows (ODP 1.1 `room.*`); game controllers as controllers (input kind 4, to a
+  computer that takes them); a computer silent for 20 s taken off the screen; problems in plain words, as the reference receiver says them; and the DNS-SD announcement,
   answered by the app itself (`core/src/mdns.rs`). It does no I/O of its own.
 - `native/screen_native.cpp` (C++, Samsung's Emscripten, `tv.js` + `tv.wasm` + `tv.worker.js`): the TV's sockets
   and its player. A network thread polls the listener, each computer's control connection and media socket, and the
   mDNS socket (224.0.0.251:5353), and hands what arrives to the page in batches; a sending thread writes; a player
-  thread gives frames to the WASM Player in its lowest latency mode (ultra-low where the TV has it, else low) on
-  `<video id="picture">`. Samsung's socket calls may not run on the page's main thread, hence the threads.
+  thread gives frames to the WASM Player in its lowest latency mode (ultra-low where the TV has it, else low), one
+  player per tile on `<video id="picture">` … `"picture3"`. Samsung doesn't say how many pictures a TV plays at once,
+  so the app asks for each and takes the TV's no as its limit. Samsung's socket calls may not run on the page's main thread, hence the threads.
 - `app/`: the page. `screen.js` joins the two (it knows nothing of Tizen); `native.js` binds the native module, with
   Media Source (odp's `web/page/mse.js`, copied in at build) for H.264 where a TV has no WASM Player; `ui.js` is the
   resting screen and the settings; `keys.js` the remote; `sound.js` plays the cast's sound (PCM, Web Audio) at its
@@ -27,9 +31,12 @@ and its WASM Player came with the 2021 models.
 
 The resting screen is the other apps' design (Android's `Resting.kt`, the Xbox app's `video.rs`): the Omninput tile
 and name, the clock, this screen's name, the two steps with the PIN in the second, `omninput.app/get`, the address to
-type, and against burn-in a drift a place a minute and a dim after ten quiet minutes. OK shows a PIN; Down opens the
-settings (rename, forget the computers paired here); Back leaves the app. While a computer shows, every key goes to
-it (Back as Escape, play/pause as Space, channel up/down as Page Up/Down, numbers as digits).
+type, and against burn-in a drift a place a minute and a dim after ten quiet minutes. OK shows a PIN; OK held makes
+this a meeting room's screen (or not); Down opens the settings (rename, meeting room, forget the computers paired
+here); Back leaves the app. While a computer shows, every key goes to it (Back as Escape, play/pause as Space, channel
+up/down as Page Up/Down, numbers as digits); with several side by side, OK held moves the keys to the next; in a
+meeting room, Back held sends the focused presenter away. Game controllers (Bluetooth or USB) go as controllers to a
+computer that takes them (the W3C Gamepad API, polled each frame).
 
 The pictures (`app/icon.png`, 512 x 423 for Smart Hub, and `app/omninput-tile.png`) come from
 `tools/make-tizen-assets.py`, from the same artwork as the other apps.

@@ -33,7 +33,7 @@ const Native = (() => {
         }
       }
     },
-    onPlayer(what, value) { onPlayerEvents.forEach((f) => f(what, value)); },
+    onPlayer(what, index, value) { onPlayerEvents.forEach((f) => f(what, index, value)); },
     print: (t) => console.log(t),
     printErr: (t) => console.warn(t),
   };
@@ -64,53 +64,78 @@ const Native = (() => {
   };
 
   /**
-   * The picture: the WASM Player (lowest latency the TV has) when there is one, else Media Source on the same
-   * <video> (H.264 only, more delay). `app` gets the delay and the decoder's failures.
+   * The pictures, one player per tile (<video id="picture">, "picture1" … "picture3"): the WASM Player (lowest latency
+   * the TV has) when there is one, else Media Source on the same <video> (H.264 only, more delay). Whether the TV
+   * plays a second picture at once is its own: start() says false when it won't. `app` gets each tile's delay and its
+   * decoder's failures.
    */
   function player(app) {
-    const video = document.getElementById("picture");
     const level = Module._np_player_level();
-    let mse = null, size = [1920, 1080], on = false;
-    onPlayerEvents.push((what, value) => {
+    const videos = [0, 1, 2, 3].map((i) => document.getElementById(i ? "picture" + i : "picture"));
+    const tiles = videos.map(() => ({ mse: null, size: [1920, 1080], on: false }));
+    onPlayerEvents.push((what, index, value) => {
       // 3: the player wants a key frame (after its track opened again, or a frame it couldn't take).
-      if (what === 3) app.decoderFailed();
-      if (what === 4) console.warn("WASM Player error", value);
+      if (what === 3) app.decoderFailed(index);
+      if (what === 4) console.warn("WASM Player error", index, value);
     });
     return {
       level,
-      start(codec, w, h) {
-        on = true;
-        size = [w || 1920, h || 1080];
+      start(i, codec, w, h) {
+        const t = tiles[i];
+        if (!t) return false;
+        t.on = true;
+        t.size = [w || 1920, h || 1080];
         if (level > 0) {
           const name = new TextEncoder().encode(codec + "\0");
           let r = -1;
-          withBytes(name, (p) => { r = Module._np_player_start(p, size[0], size[1], 60); });
+          withBytes(name, (p) => { r = Module._np_player_start(i, p, t.size[0], t.size[1], 60); });
           if (r === 0) return true;
+          // A second picture the TV won't play with the WASM Player: Media Source is no likelier to; say no.
+          if (tiles.some((o, j) => j !== i && o.on)) { t.on = false; return false; }
         }
-        if (codec !== "h264" || !window.MediaSource) return false;
-        if (!mse) mse = Mse.create(video, (us) => app.delay(us));
+        if (codec !== "h264" || !window.MediaSource) { t.on = false; return false; }
+        if (!t.mse) t.mse = Mse.create(videos[i], (us) => app.delay(i, us));
         return true;
       },
-      frame(data, key, showAtMs, capturedMs) {
-        if (!on) return;
-        if (mse) {
-          if (!mse.frame(data, showAtMs * 1000, key, size[0], size[1], capturedMs * 1000)) app.decoderFailed();
+      frame(i, data, key, showAtMs, capturedMs) {
+        const t = tiles[i];
+        if (!t || !t.on) return;
+        if (t.mse) {
+          if (!t.mse.frame(data, showAtMs * 1000, key, t.size[0], t.size[1], capturedMs * 1000)) app.decoderFailed(i);
           return;
         }
         const go = () => {
-          withBytes(data, (p, n) => Module._np_player_frame(p, n, key ? 1 : 0));
+          withBytes(data, (p, n) => Module._np_player_frame(i, p, n, key ? 1 : 0));
           // From capture to the player (its decoding, a frame or so, comes on top).
-          if (capturedMs > 0) app.delay((Date.now() - capturedMs) * 1000);
+          if (capturedMs > 0) app.delay(i, (Date.now() - capturedMs) * 1000);
         };
         // At its time on the shared clock (when the group waits for sound); late frames at once.
         const wait = showAtMs - Date.now();
         if (showAtMs > 0 && wait > 2 && wait < 1000) setTimeout(go, wait);
         else go();
       },
-      stop() {
-        on = false;
-        if (mse) mse.stop();
-        else Module._np_player_stop();
+      /** The tile's computer stopped: its player goes (its decoder is free for the next). */
+      stop(i) {
+        const t = tiles[i];
+        if (!t) return;
+        t.on = false;
+        if (t.mse) { t.mse.stop(); t.mse = null; }
+        else if (level > 0) Module._np_player_close(i);
+      },
+      /** The tiles side by side, in order; the focused one framed when there are several. */
+      layout(list) {
+        const n = list.length;
+        const cols = n <= 1 ? 1 : 2, rows = n <= 2 ? 1 : 2;
+        videos.forEach((v) => { v.style.display = "none"; v.classList.remove("focused"); });
+        list.forEach((t, k) => {
+          const v = videos[t.index];
+          v.style.display = "block";
+          v.style.left = (100 / cols) * (k % cols) + "%";
+          v.style.top = (100 / rows) * Math.floor(k / cols) + "%";
+          v.style.width = 100 / cols + "%";
+          v.style.height = n === 2 ? "100%" : 100 / rows + "%";
+          v.classList.toggle("focused", t.focused);
+        });
       },
     };
   }

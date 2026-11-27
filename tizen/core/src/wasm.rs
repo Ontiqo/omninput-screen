@@ -4,7 +4,7 @@
 //! - 0 control: conn (u32 LE), bytes
 //! - 1 media: conn (u32 LE), datagram
 //! - 2 event: JSON
-//! - 3 frame: show_at_us (i64 LE), key (u8), captured_us (i64 LE), access unit
+//! - 3 frame: show_at_us (i64 LE), key (u8), captured_us (i64 LE), slot (u32 LE), access unit
 //! - 4 sound: play_at_us (i64 LE), PCM
 //! - 5 close: conn (u32 LE)
 //! - 6 mdns: address (4 bytes, 0.0.0.0 for the multicast group), port (u16 LE), packet
@@ -47,10 +47,11 @@ fn flush(acts: Vec<Act>) {
                 Act::Send { conn, bytes } => record(&mut o, 0, &conn.to_le_bytes(), &bytes),
                 Act::Media { conn, bytes } => record(&mut o, 1, &conn.to_le_bytes(), &bytes),
                 Act::Event(e) => record(&mut o, 2, &[], e.as_bytes()),
-                Act::Frame { data, show_at_us, captured_us, key } => {
+                Act::Frame { slot, data, show_at_us, captured_us, key } => {
                     let mut head = show_at_us.to_le_bytes().to_vec();
                     head.push(key as u8);
                     head.extend_from_slice(&captured_us.to_le_bytes());
+                    head.extend_from_slice(&slot.to_le_bytes());
                     record(&mut o, 3, &head, &data)
                 }
                 Act::Audio { data, play_at_us } => record(&mut o, 4, &play_at_us.to_le_bytes(), &data),
@@ -175,13 +176,44 @@ pub extern "C" fn tz_key(usage: u32, down: u32, modifiers: u32, now_ms: f64) {
 }
 
 #[no_mangle]
-pub extern "C" fn tz_latency(video_us: f64, now_ms: f64) {
-    with(|s| s.latency(video_us as i64, now_ms));
+pub extern "C" fn tz_latency(slot: u32, video_us: f64, now_ms: f64) {
+    with(|s| s.latency(slot, video_us as i64, now_ms));
 }
 
 #[no_mangle]
-pub extern "C" fn tz_decoder_failed(now_ms: f64) {
-    with(|s| s.decoder_failed(now_ms));
+pub extern "C" fn tz_decoder_failed(slot: u32, now_ms: f64) {
+    with(|s| s.decoder_failed(slot, now_ms));
+}
+
+/// How many computers the TV shows at once (it refused another player).
+#[no_mangle]
+pub extern "C" fn tz_set_tiles(n: u32) {
+    with(|s| s.set_tiles(n as usize));
+}
+
+/// A meeting room's screen (1) or not (0).
+#[no_mangle]
+pub extern "C" fn tz_room(on: u32, now_ms: f64) {
+    with(|s| s.set_room(on != 0, now_ms));
+}
+
+#[no_mangle]
+pub extern "C" fn tz_focus(slot: u32) {
+    with(|s| s.focus(slot));
+}
+
+/// Ends a presenter (the screen's own settings).
+#[no_mangle]
+pub extern "C" fn tz_end(slot: u32) {
+    with(|s| s.end(slot));
+}
+
+/// A game controller's whole state (odp::input::Pad), from the page's Gamepad polling.
+#[no_mangle]
+#[allow(clippy::too_many_arguments)]
+pub extern "C" fn tz_pad(index: u32, buttons: u32, lt: u32, rt: u32, lx: i32, ly: i32, rx: i32, ry: i32, now_ms: f64) {
+    let pad = odp::input::Pad { index: index.min(3) as u8, buttons: buttons as u16, lt: lt.min(255) as u8, rt: rt.min(255) as u8, lx: lx as i16, ly: ly as i16, rx: rx as i16, ry: ry as i16 };
+    with(|s| s.pad(pad, now_ms));
 }
 
 #[no_mangle]

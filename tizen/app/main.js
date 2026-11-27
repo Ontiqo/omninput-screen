@@ -18,7 +18,7 @@
   const [w, h] = uhd ? [3840, 2160] : [1920, 1080];
 
   let app = null;
-  const appRef = { delay: (us) => app && app.delay(us), decoderFailed: () => app && app.decoderFailed() };
+  const appRef = { delay: (i, us) => app && app.delay(i, us), decoderFailed: (i) => app && app.decoderFailed(i) };
   let native = false;
   try {
     await Native.load();
@@ -34,21 +34,47 @@
   const decode = [{ codec: "h264", max_w: w, max_h: h, max_fps: 60, hw: true }];
   // HEVC through the WASM Player (in hardware on every Samsung TV that has it).
   if (player.level > 0) decode.push({ codec: "hevc", max_w: w, max_h: h, max_fps: 60, hw: true });
-  const caps = { decode, display: { w, h, refresh: [60] }, audio_channels: 2, keyboard: true };
+  // Game controllers (Bluetooth or USB on the TV) go to a computer that takes them as controllers (ODP 1.1).
+  const pads = typeof navigator.getGamepads === "function";
+  const caps = { decode, display: { w, h, refresh: [60] }, audio_channels: 2, keyboard: true, controllers: pads ? 4 : 0 };
 
   app = Screen.App(await coreExports(), { net: Native.net, ui: Ui, player, sound: Sound, storage: store }, caps, "Samsung TV");
   Keys.register();
   app.start(ip);
 
+  // OK and Back held down (as on the other screen apps): at rest, holding OK makes this a meeting room's screen or
+  // not; with several computers side by side, holding OK moves the remote's keys to the next; in a meeting room,
+  // holding Back sends the focused presenter away. A short press does what it always does.
+  const LONG_MS = 700;
+  let held = null; // { code, long, timer }
+  const holdable = (code) => (code === 13 && (!app.showing() || app.tiles() > 1)) || (code === Keys.BACK && app.showing() && app.room());
+  function longPress(code) {
+    if (!app.showing()) {
+      if (code === 13) app.setRoom(!app.room());
+    } else if (code === 13) app.focusNext();
+    else if (code === Keys.BACK) app.endFocused();
+  }
+
   addEventListener("keydown", (e) => {
     Ui.wake();
     if (Ui.settingsOpen()) {
-      if (Ui.settingsKey(e.keyCode, (what, value) => (what === "rename" ? app.rename(value) : what === "forget" ? app.forgetAll() : 0))) e.preventDefault();
+      const act = (what, value) => (what === "rename" ? app.rename(value) : what === "forget" ? app.forgetAll() : what === "room" ? app.setRoom(!app.room()) : 0);
+      if (Ui.settingsKey(e.keyCode, act)) e.preventDefault();
+      return;
+    }
+    if (held && held.code === e.keyCode) {
+      e.preventDefault();
+      return; // the remote repeats a key held down
+    }
+    if (holdable(e.keyCode)) {
+      const h = { code: e.keyCode, long: false, timer: 0 };
+      h.timer = setTimeout(() => { h.long = true; longPress(h.code); }, LONG_MS);
+      held = h;
+      e.preventDefault();
       return;
     }
     if (!app.showing()) {
-      if (e.keyCode === 13) app.pair();
-      else if (e.keyCode === 40) Ui.openSettings();
+      if (e.keyCode === 40) Ui.openSettings();
       else if (e.keyCode === Keys.BACK) {
         app.goodbye();
         call(() => tizen.application.getCurrentApplication().exit());
@@ -63,12 +89,44 @@
     }
   });
   addEventListener("keyup", (e) => {
+    if (held && held.code === e.keyCode) {
+      const h = held;
+      held = null;
+      clearTimeout(h.timer);
+      e.preventDefault();
+      if (h.long) return;
+      // A short press: OK pairs at rest; while showing, the key goes to the computer after all.
+      if (!app.showing()) {
+        if (h.code === 13) app.pair();
+        return;
+      }
+      const u = Keys.usage(e);
+      if (u) {
+        app.key(u, true, 0);
+        app.key(u, false, 0);
+      }
+      return;
+    }
     const u = Keys.usage(e);
     if (app.showing() && u) {
       app.key(u, false, Keys.modifiers(e));
       e.preventDefault();
     }
   });
+  // Game controllers, polled each frame while a computer shows (the core sends what changed, and repairs losses).
+  if (pads) {
+    const poll = () => {
+      if (app.showing()) {
+        const list = navigator.getGamepads() || [];
+        let n = 0;
+        for (const g of list) {
+          if (g && g.connected && n < 4) app.pad(Screen.padOf(g, n++));
+        }
+      }
+      requestAnimationFrame(poll);
+    };
+    requestAnimationFrame(poll);
+  }
   // Hidden (another app in front), the page's code stops: say goodbye on the network; back in front, announce again.
   document.addEventListener("visibilitychange", () => (document.hidden ? app.goodbye() : app.announce()));
   addEventListener("unload", () => app.goodbye());

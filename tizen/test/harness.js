@@ -74,11 +74,20 @@ function NodeNet() {
 
 const ui = { log: [], name(n) { this.log.push(["name", n]); }, pin(p) { this.log.push(["pin", p]); },
   address(a) { this.log.push(["address", a]); }, problem(t) { this.log.push(["problem", t]); },
-  showing(on) { this.log.push(["showing", on]); }, wake() {} };
+  showing(on) { this.log.push(["showing", on]); }, wake() {}, room(on) { this.log.push(["room", on]); } };
 const frames = [];
 let app;
-const player = { start: (codec, w, h) => { ui.log.push(["player", codec, w, h]); return true; },
-  frame: (b, key, showAt, captured) => { frames.push({ n: b.length, key }); if (captured > 0) app.delay((Date.now() - captured) * 1000); }, stop: () => ui.log.push(["player.stop"]) };
+// The TV's players, one per tile; `limit` stands in for a TV that plays only so many pictures at once.
+const player = { limit: 4, on: new Set(), layouts: [],
+  start(i, codec, w, h) {
+    if (!this.on.has(i) && this.on.size >= this.limit) return false;
+    this.on.add(i);
+    ui.log.push(["player", i, codec, w, h]);
+    return true;
+  },
+  frame(i, b, key, showAt, captured) { frames.push({ i, n: b.length, key }); if (captured > 0) app.delay(i, (Date.now() - captured) * 1000); },
+  stop(i) { this.on.delete(i); ui.log.push(["player.stop", i]); },
+  layout(list) { this.layouts.push(list); } };
 const sound = { push() {}, stop() {} };
 const store = new Map();
 const storage = { get: (k) => (store.has(k) ? store.get(k) : null), set: (k, v) => store.set(k, v) };
@@ -153,6 +162,57 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   nodeNet.heard(new Uint8Array(q), 0xc0a80105, 5353);
   const answer = nodeNet.sentMdns.slice(n0).find((m) => Buffer.from(m.b).includes("Kitchen TV"));
   check("a DNS-SD browse is answered to the group", answer && answer.ip === 0 && answer.port === 5353);
+  // Two computers at once: side by side, each in its own tile.
+  app.pair();
+  const pinA = app.pin();
+  const showA = run([address[1], pinA, "--show", "6", "--name", "Laptop A"]);
+  await wait(2500);
+  app.pair();
+  const pinB = app.pin();
+  frames.length = 0;
+  const showB = run([address[1], pinB, "--show", "4", "--name", "Laptop B"]);
+  await wait(2500);
+  const most = Math.max(...player.layouts.map((l) => l.length));
+  const tilesSeen = new Set(frames.map((f) => f.i));
+  check("two computers show side by side", most === 2 && tilesSeen.size === 2, "tiles " + most + ", frames in " + [...tilesSeen].join(","));
+  check("the newest is focused (framed)", player.layouts.some((l) => l.length === 2 && l[1].focused && !l[0].focused));
+  app.focusNext();
+  check("OK held moves the focus to the other", player.layouts[player.layouts.length - 1][0].focused === true);
+  await Promise.all([showA, showB]);
+  await wait(500);
+  check("both went when they stopped", !app.showing());
+
+  // A TV that plays one picture at a time: the second computer takes over, said in plain words.
+  player.limit = 1;
+  app.pair();
+  const pinC = app.pin();
+  const showC = run([address[1], pinC, "--show", "5", "--name", "Laptop C"]);
+  await wait(2000);
+  app.pair();
+  const pinD = app.pin();
+  const showD = run([address[1], pinD, "--show", "3", "--name", "Laptop D"]);
+  await wait(2000);
+  check("one picture at a time: the newest takes over", player.on.size === 1 && ui.log.some((l) => l[0] === "problem" && /one computer at a time, so Laptop D took over/.test(l[1] || "")));
+  await Promise.all([showC, showD]);
+  player.limit = 4;
+
+  // A meeting room: a PIN always shows; a guest pairs, shows, and is forgotten once it leaves.
+  const knownBefore = JSON.parse(storage.get("screen.known") || "[]").length;
+  app.setRoom(true);
+  await wait(100);
+  check("a meeting room shows a PIN at once", /^\d{6}$/.test(app.pin() || "") && ui.log.some((l) => l[0] === "room" && l[1] === true));
+  const guest = await run([address[1], app.pin(), "--show", "3", "--name", "Guest"]);
+  await wait(500);
+  check("the guest showed", guest.code === 0, guest.out.trim());
+  check("the next person's PIN is there at once", /^\d{6}$/.test(app.pin() || ""));
+  check("the guest isn't kept", JSON.parse(storage.get("screen.known") || "[]").length === knownBefore);
+  // odp-check against the meeting room: Rooms (watching who shows) is refused to a guest, so check it as an owner.
+  app.setRoom(false);
+  app.pair();
+  const r2 = await run([address[1], app.pin()]);
+  console.log(r2.out.trim().split("\n").filter((l) => /Rooms|odp\//.test(l)).map((l) => "      | " + l).join("\n"));
+  check("odp-check: Rooms (an owner hears who shows)", /pass\s+Rooms/.test(r2.out), "");
+
   console.log(failures ? `${failures} failed` : "all passed");
   process.exit(failures ? 1 : 0);
 })();

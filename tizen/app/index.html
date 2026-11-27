@@ -9,7 +9,12 @@
 <script src="$WEBAPIS/webapis/webapis.js"></script>
 </head>
 <body>
+<div id="tiles">
 <video id="picture" muted></video>
+<video id="picture1" muted></video>
+<video id="picture2" muted></video>
+<video id="picture3" muted></video>
+</div>
 <div id="resting">
   <div id="stage">
     <div id="drift">
@@ -32,6 +37,7 @@
         <h2>This screen</h2>
         <div id="menu">
           <div class="item" data-do="rename">Rename this screen…</div>
+          <div class="item" data-do="room" id="roomitem">Make this a meeting room's screen</div>
           <div class="item" data-do="forget">Forget the computers paired here</div>
         </div>
         <div id="rename" style="display:none">

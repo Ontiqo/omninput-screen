@@ -6,7 +6,7 @@ const Ui = (() => {
   // The drift's places, in the 1280 x 720 layout's units (as the Android and Xbox apps').
   const PLACES = [[0, 0], [10, 4], [14, -6], [4, -12], [-8, -10], [-14, 0], [-10, 10], [2, 12]];
   const DIM_AFTER_MS = 10 * 60000;
-  let screenName = "", address = "", pin = null, quietSince = Date.now();
+  let screenName = "", address = "", pin = null, room = false, quietSince = Date.now();
 
   const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
@@ -36,7 +36,10 @@ const Ui = (() => {
   }
 
   function steps() {
-    if (pin) {
+    if (pin && room) {
+      $("step").innerHTML = "Choose <b>" + esc(screenName || "this screen") + "</b> and type this PIN:";
+      $("pin").textContent = pin.slice(0, 3) + " " + pin.slice(3);
+    } else if (pin) {
       $("step").innerHTML = "Type this PIN on the computer:";
       $("pin").textContent = pin.slice(0, 3) + " " + pin.slice(3);
     } else {
@@ -44,6 +47,7 @@ const Ui = (() => {
       $("pin").textContent = "";
     }
     const hold = "Press <b>&#9660;</b> for this screen's settings";
+    $("lead").textContent = room ? "This meeting room's screen is" : "This screen is";
     $("footer").innerHTML = address ? "Not listed? Add it by address: <b>" + esc(address) + "</b> · " + hold : hold;
   }
 
@@ -69,6 +73,11 @@ const Ui = (() => {
     pin(p) { pin = p; steps(); },
     address(a) { address = a; steps(); },
     problem(text) { $("problem").textContent = text || ""; },
+    room(on) {
+      room = !!on;
+      $("roomitem").textContent = room ? "Stop being a meeting room's screen" : "Make this a meeting room's screen";
+      steps();
+    },
     showing(on) {
       document.body.classList.toggle("showing", on);
       if (on) ui.closeSettings();

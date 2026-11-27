@@ -7,7 +7,7 @@
 <link rel="stylesheet" href="../app/style.css">
 </head>
 <body>
-<video id="picture" muted></video>
+<div id="tiles"><video id="picture" muted></video></div>
 <div id="resting">
   <div id="stage">
     <div id="drift">
@@ -30,6 +30,7 @@
         <h2>This screen</h2>
         <div id="menu">
           <div class="item" data-do="rename">Rename this screen…</div>
+          <div class="item" data-do="room" id="roomitem">Make this a meeting room's screen</div>
           <div class="item" data-do="forget">Forget the computers paired here</div>
         </div>
         <div id="rename" style="display:none">
@@ -49,6 +50,7 @@
   Ui.address("192.168.1.20:54330");
   if (q.get("pin")) Ui.pin(q.get("pin"));
   if (q.get("problem")) Ui.problem(q.get("problem"));
+  if (q.has("room")) Ui.room(true);
   if (q.has("settings")) Ui.openSettings();
   if (q.has("dim")) document.getElementById("resting").classList.add("dim");
   addEventListener("keydown", (e) => { if (Ui.settingsOpen()) Ui.settingsKey(e.keyCode, () => {}); else if (e.keyCode === 40) Ui.openSettings(); });
