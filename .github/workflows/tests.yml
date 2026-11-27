@@ -42,8 +42,8 @@ jobs:
         working-directory: odp
         run: |
           export PATH="$HOME/.cargo/bin:$PATH"
-          cargo test --locked --workspace
-          cargo clippy --locked --workspace -- -D clippy::correctness
+          cargo test --workspace
+          cargo clippy --workspace -- -D clippy::correctness
       - name: Samsung app (core, and its page against odp-check)
         working-directory: screen/tizen
         run: |
