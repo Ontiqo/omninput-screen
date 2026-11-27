@@ -32,7 +32,9 @@ for name, n in (("icon.png", 80), ("largeIcon.png", 130)):
     im.resize((n, n), Image.LANCZOS).save(f"{out}/{name}")
 json.dump({"id": "app.omninput.screen", "version": "1.0.0", "vendor": "Ontiqo", "type": "web", "main": "index.html",
            "title": "Omninput Screen", "icon": "icon.png", "largeIcon": "largeIcon.png", "bgColor": "#0A1016",
-           "resolution": "1920x1080", "disallowScrollingInMainFrame": True}, open(f"{out}/appinfo.json", "w"), indent=2)
+           "resolution": "1920x1080", "disallowScrollingInMainFrame": True,
+           # The connection manager's getStatus (the TV's address, to look for computers on its network).
+           "requiredACG": ["network.query"]}, open(f"{out}/appinfo.json", "w"), indent=2)
 PY
   echo "page in $out"
 }

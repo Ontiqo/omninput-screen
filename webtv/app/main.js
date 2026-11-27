@@ -17,7 +17,7 @@
     if (!lg) return resolve(0);
     const done = setTimeout(() => resolve(0), 3000);
     try {
-      webOS.service.request("luna://com.webos.service.connectionmanager", {
+      webOS.service.request("luna://com.palm.connectionmanager", {
         method: "getStatus",
         onSuccess: (r) => {
           clearTimeout(done);
