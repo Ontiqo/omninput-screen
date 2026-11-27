@@ -124,6 +124,8 @@ fn announce(name: &str, port: u16, fingerprint: &str) -> windows::core::Result<w
     txt.Insert(&HSTRING::from("fp"), &HSTRING::from(fingerprint))?;
     txt.Insert(&HSTRING::from("v"), &HSTRING::from("1.0"))?;
     txt.Insert(&HSTRING::from("role"), &HSTRING::from("receiver"))?;
+    // How someone here brings up the PIN (odp 1.3): A on the controller.
+    txt.Insert(&HSTRING::from("pin"), &HSTRING::from("pad"))?;
     // DNS-SD registers against a listener of the app's; the receiver itself listens on `port`.
     let listener = windows::Networking::Sockets::StreamSocketListener::new()?;
     listener.BindServiceNameAsync(&HSTRING::new())?.get()?;

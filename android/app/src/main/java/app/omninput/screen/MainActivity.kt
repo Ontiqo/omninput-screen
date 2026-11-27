@@ -63,6 +63,8 @@ object Receiver : OdpListener {
             setAttribute("fp", fingerprint)
             setAttribute("name", name)
             setAttribute("role", "receiver")
+            // How someone here brings up the PIN (odp 1.3): a TV's remote, or a tap on a tablet or phone.
+            setAttribute("pin", if (context.packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_LEANBACK)) "remote" else "touch")
         }
         val listener = object : NsdManager.RegistrationListener {
             override fun onServiceRegistered(s: NsdServiceInfo) {

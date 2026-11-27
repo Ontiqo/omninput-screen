@@ -232,6 +232,8 @@ impl Screen {
             format!("name={}", self.name),
             format!("paired={}", if self.known.is_empty() { 0 } else { 1 }),
             "role=receiver".to_string(),
+            // How someone here brings up the PIN (odp 1.3): OK on the TV's remote.
+            "pin=remote".to_string(),
         ];
         let instance = format!("{} ({})", self.name, &self.id[..4]);
         if let Some(a) = self.announce.as_mut() {

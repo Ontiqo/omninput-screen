@@ -270,7 +270,15 @@ final class ScreenController: GCEventViewController {
     private func advertise(_ name: String) {
         service?.stop()
         let s = NetService(domain: "local.", type: "_odp-receiver._tcp.", name: name, port: Int32(port))
-        let txt = ["v": "1.0", "fp": fingerprint, "name": name, "role": "receiver"].mapValues { Data($0.utf8) }
+        // How someone here brings up the PIN (odp 1.3): the Apple TV remote, a tap, or a click on a Mac.
+        #if targetEnvironment(macCatalyst)
+        let how = "click"
+        #elseif os(iOS)
+        let how = "touch"
+        #else
+        let how = "remote"
+        #endif
+        let txt = ["v": "1.0", "fp": fingerprint, "name": name, "role": "receiver", "pin": how].mapValues { Data($0.utf8) }
         s.setTXTRecord(NetService.data(fromTXTRecord: txt))
         s.publish()
         service = s
