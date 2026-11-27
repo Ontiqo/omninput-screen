@@ -40,8 +40,8 @@ Start on the computer: open Omninput, then Screens. Get Omninput at omninput.app
 | Amazon Appstore (Fire TV, Fire tablets) | Title, short description 1200, long description 4000, feature bullets (up to 5) | Use the first five bullets above as the feature bullets |
 | Apple App Store (Apple TV, iPad, iPhone, Mac) | Name 30, subtitle 30 ("Show your computer on this TV"), promotional text 170, description 4000, keywords 100 | Promotional text: "Show your Windows, Mac or Linux computer here, with sound, and use the remote on it. Several computers side by side; meeting rooms." Local network permission text in the app's Info.plist already says what it is for |
 | Microsoft Store (Xbox, Windows) | Description 10000, short description 1000 (Xbox), product features (up to 20, 200 each) | Xbox adds: "On a monitor shared with a computer, switch the monitor to another input from the console's menu." Features: the bullets above |
-| Samsung Seller Office (Tizen TVs, 2021 on) | App name, description 4000, keywords | Category Lifestyle or Utility; "Samsung TVs from 2021 (Tizen 6.0 and later)" in the description's last line |
-| LG Seller Lounge, VIDAA | (when those apps exist) | Same text |
+| Samsung Seller Office (Tizen TVs, 2021 on) | App name, description 4000, keywords | Category Lifestyle or Utility; "Samsung TVs from 2021 (Tizen 6.0 and later)" in the description's last line. Add: "Films from streaming services that protect their video show as a black area on this TV; everything else on the screen shows." |
+| LG Seller Lounge, VIDAA | App name, description, keywords | Same text, plus the Samsung line about protected films. VIDAA adds: "If your computer isn't listed, add it by its address in this app's settings." |
 
 ## Screenshots still to make
 
