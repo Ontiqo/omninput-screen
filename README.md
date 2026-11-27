@@ -8,4 +8,4 @@ when Omninput (or any ODP host) casts to it, and the remote's keys go back.
 - `appletv/`: Apple TV (Swift, UIKit, AVSampleBufferDisplayLayer), with the same receiver as a static library (Rust
   nightly; tvOS is a tier 3 target). On a Mac: `appletv/build.sh sim` or `appletv/build.sh device`.
 
-Licence: Apache License 2.0.
+Licence: Mozilla Public License 2.0 (LICENSE); the Omninput name and logo: TRADEMARKS.md.

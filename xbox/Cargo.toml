@@ -2,7 +2,7 @@
 name = "omninput-screen-xbox"
 version = "1.0.0"
 edition = "2021"
-license = "Apache-2.0"
+license = "MPL-2.0"
 description = "Omninput Screen for Xbox: shows computers' screens on the TV the console is plugged into (an ODP receiver)"
 publish = false
 
