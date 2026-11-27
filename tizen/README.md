@@ -46,7 +46,9 @@ elsewhere), Samsung's Emscripten for the native module and Tizen Studio's CLI fo
 - **Tizen Studio's CLI** (6.1, per user, e.g. `~/tizen-studio`): `TIZEN_STUDIO=~/tizen-studio`. Its installer and
   `package-manager-cli.exe` ask Windows for admin rights they don't need: run them with
   `__COMPAT_LAYER=RunAsInvoker`. The web CLI alone packs and signs; the TV Extension (emulator, Samsung
-  certificates) is a Package Manager install of its own.
+  certificates) is a Package Manager install of its own. Run the Package Manager where `cmd` runs scripts from the
+  current folder: with `NoDefaultCurrentDirectoryInExePath` set, every package's `install.bat` fails and an update
+  can leave Tizen Studio half removed.
 - **A certificate profile**: `tizen certificate` and `tizen security-profiles add` make a plain Tizen one on the
   computer (enough to pack and check the package); TVs and the TV emulator take only a Samsung one (below).
 
@@ -79,7 +81,7 @@ To look at the resting screen on a computer: `test/preview.html` (`?pin=123456`,
 | The resting screen and the settings at 1920 x 1080 | `test/preview.html` in Chrome | as the other apps |
 | The native module built with Samsung's Emscripten 1.39.4.7 against Samsung's own WASM Player and socket headers | `./build.sh native` on Windows | builds without errors or warnings: `tv.js`, `tv.wasm` (104 kB), `tv.worker.js`, `tv.js.mem` |
 | The package | `./build.sh package` with a plain Tizen certificate | `OmninputScreen.wgt`, 415 kB, signed (author and distributor signatures) |
-| The app in the TV emulator; the WASM Player; the remote's keys on Tizen; Sockets Extension behaviour (`tizentvwasm` in the TV's engine; nothing else provides it) | the TV emulator | not yet: the emulator is part of the TV Extension, whose licence is Ben's to accept, and it installs only Samsung-signed apps |
+| The app in the TV emulator; the WASM Player; the remote's keys on Tizen; Sockets Extension behaviour (`tizentvwasm` in the TV's engine; nothing else provides it) | the TV emulator | not yet: installed, but it listens on all interfaces (a firewall dialog here) and installs only Samsung-signed apps (below) |
 | Pictures and sound on a TV, latency, HEVC, 4K, the mDNS socket on a TV | Ben's Samsung TV | not yet |
 
 The C++ module follows Samsung's own Moonlight port (SamsungDForum/moonlight-chrome, `wasm/wasmplayer.cpp`) for the
@@ -88,25 +90,40 @@ network thread with ordinary sockets; the TV build uses Samsung's real headers.
 
 ## What the emulator can and can't check
 
-The TV emulator runs the page, the remote and (probably) the sockets: the resting screen, OK and the PIN, the
-settings and rename, pairing and the control channel with `odp-check` run against the emulator through `sdb forward`
-on 127.0.0.1. It has no TV video decoding, so no picture; and since TV Extension 7.0.1 it installs only apps signed
-with a Samsung certificate, so even the emulator needs Ben's Samsung certificate profile.
+The TV emulator (TV Extension 10.0, `tv-samsung-10.0-x86_64`) would run the page, the remote and probably the
+sockets: the resting screen, OK and the PIN, the settings and rename, pairing and the control channel with
+`odp-check` through `sdb forward`. It has no TV video decoding, so no picture; and it installs only apps signed with a
+Samsung certificate.
+
+**It listens on every network interface,** so it raises a Windows Firewall dialog: its QEMU forwards the TV's sdb
+ports (26101, 26102) from host ports base+1 and base+2 with no host address (0.0.0.0), and checks base+3 by binding
+0.0.0.0 (`init_sdb_and_vm_base_port`, `hostfwd_try_add`, `check_port_bind_listen` in `emulator-x86_64.exe`). It is
+therefore not run on Ben's PC. The Dell can run it (Windows Hypervisor Platform is on there) once the dialog is dealt
+with: an owner-made firewall rule for `emulator-x86_64.exe` (allow on Private networks, or block: either stops the
+dialog), and from a signed-in desktop session, since the emulator opens a window.
 
 ## What needs Ben
 
-1. **The TV Extension's licence.** Tizen Studio itself is installed (Ben accepted its licence on 2026-11-27). The TV
-   Extension (`TV-SAMSUNG-Public`, its emulator `TV-SAMSUNG-Public-Emulator`) comes with a further licence, Samsung's
-   "TV App SDK License and Terms of Use", and the Samsung Certificate Extension (`cert-add-on`) with its own: Ben
-   accepts these (Package Manager, Extension SDK, install TV Extensions and Samsung Certificate Extension), or says so.
-2. **Certificates** (Tizen Studio, Tools, Certificate Manager, `+`, Samsung, TV): sign in with his Samsung account,
-   create the author certificate (keep it and its password: every update must be signed with it) and the
-   distributor certificate, adding his TV's DUID (from the TV in Developer Mode, or Device Manager once connected).
-   The profile's name is then `TIZEN_PROFILE` for `./build.sh package`.
-3. **Developer Mode on his TV:** Apps, then 1 2 3 4 5 on the remote, Developer mode On, this PC's address as the
-   Host PC IP, restart the TV. Then from Tizen Studio's Device Manager (or `sdb connect <TV address>`), install with
-   `tizen install -n build/OmninputScreen.wgt -t <TV>`.
-4. **Seller Office** (seller.samsungapps.com): as a Public Seller the app can be published only in the United States;
+Installed on his PC (per user, no admin), under `C:\Users\ben\tizen-studio`: Tizen Studio 6.1 with its IDE, the TV
+Extension 10.0 with its emulator, the Samsung Certificate Extension and Certificate Manager. Ben accepted Tizen
+Studio's licence, the TV App SDK licence and the Certificate Extension's on 2026-11-27.
+
+1. **Developer Mode on the TV** (for its DUID and to install the app): on the TV open **Apps**, press **1 2 3 4 5** on
+   the remote, turn **Developer mode** On, type this PC's address as **Host PC IP**, then restart the TV (hold the
+   power button until it restarts). The TV and the PC must be on the same network.
+2. **Connect the PC to the TV:** `C:\Users\ben\tizen-studio\tools\sdb.exe connect <TV's address>` (the TV's address:
+   Settings, General, Network, Network Status, IP Settings). `sdb devices` then lists it. Its DUID:
+   `sdb shell 0 getduid` (Certificate Manager also reads it from a connected TV).
+3. **Certificates** (the sign-in is Ben's): run `C:\Users\ben\tizen-studio\tools\certificate-manager\certificate-manager.exe`;
+   **+** (a new profile), **Samsung**, device type **TV**, a profile name (say `omninput`), **Create a new author
+   certificate**: an author name and a password (keep both: every update of the app is signed with this
+   certificate), then **Sign in with Samsung account**. Next **Create a new distributor certificate**, privilege
+   **Public**, and the DUIDs: **Read from connected device(s)** with the TV connected, or paste the DUID from step 2
+   (more TVs later means a new distributor certificate). Finish, and tell the session where the certificate files
+   (under `C:\Users\ben\SamsungCertificate\<profile>`) and the password are kept.
+4. Then `TIZEN_PROFILE=omninput ./build.sh package` and, on the TV, `tizen install -n build/OmninputScreen.wgt -t
+   <TV's sdb name>`; the session can do this part.
+5. **Seller Office** (seller.samsungapps.com): as a Public Seller the app can be published only in the United States;
    other countries need a Partner Seller contract with Samsung.
 
 ## Not in this version
