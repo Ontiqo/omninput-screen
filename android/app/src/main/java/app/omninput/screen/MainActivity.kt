@@ -301,6 +301,7 @@ class MainActivity : Activity(), OdpListener {
             "stopped" -> {
                 val tile = bySlot.remove(e.optInt("slot")) ?: return
                 tile.stop()
+                waiting.wake()
                 tiles.remove(tile)
                 stage.removeView(tile.cell)
                 if (focused == tile.slot) setFocus(tiles.lastOrNull()?.slot ?: 0)
@@ -553,6 +554,17 @@ class MainActivity : Activity(), OdpListener {
     }
 
     private fun isOk(code: Int) = code == KeyEvent.KEYCODE_DPAD_CENTER || code == KeyEvent.KEYCODE_ENTER
+
+    // Any key or touch wakes a dimmed resting screen (against burn-in, it dims after a quiet spell).
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (::waiting.isInitialized) waiting.wake()
+        return super.dispatchKeyEvent(event)
+    }
+
+    override fun dispatchTouchEvent(ev: android.view.MotionEvent): Boolean {
+        if (::waiting.isInitialized) waiting.wake()
+        return super.dispatchTouchEvent(ev)
+    }
 
     override fun onKeyDown(code: Int, event: KeyEvent): Boolean {
         // A game controller, to a computer that takes controllers: as a controller, not keys.

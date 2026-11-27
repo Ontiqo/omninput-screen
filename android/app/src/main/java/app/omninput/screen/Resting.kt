@@ -7,7 +7,9 @@ import android.graphics.Paint
 import android.graphics.RadialGradient
 import android.graphics.Shader
 import android.graphics.Typeface
+import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
+import android.os.SystemClock
 import android.text.Html
 import android.util.TypedValue
 import android.view.Gravity
@@ -37,6 +39,15 @@ class Resting(context: Context) : FrameLayout(context) {
     private val footer = text(18f, color = MUTED)
     private val problem = text(22f, color = Color.rgb(0xFF, 0xB4, 0xA8)).apply { visibility = GONE }
     private var screenName = ""
+    /** Against burn-in: when someone last did something here; the screen dims after a quiet spell. */
+    private var quietSince = SystemClock.uptimeMillis()
+    private val shade = ColorDrawable(Color.argb(140, 0, 0, 0))
+    private val tick = object : Runnable {
+        override fun run() {
+            drift()
+            postDelayed(this, 30_000)
+        }
+    }
 
     init {
         setWillNotDraw(false)
@@ -78,6 +89,32 @@ class Resting(context: Context) : FrameLayout(context) {
             leftMargin = px(72f); bottomMargin = px(44f)
         })
         show(null, "")
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        post(tick)
+    }
+
+    override fun onDetachedFromWindow() {
+        removeCallbacks(tick)
+        super.onDetachedFromWindow()
+    }
+
+    /**
+     * Against burn-in (a resting screen can stay up for hours): everything over the background moves to a new place
+     * each minute, round a small circle of eight, and after ten quiet minutes the screen dims, still readable.
+     */
+    private fun drift() {
+        val (dx, dy) = PLACES[((System.currentTimeMillis() / 60_000) % PLACES.size).toInt()]
+        for (i in 0 until childCount) getChildAt(i).apply { translationX = dx * k; translationY = dy * k }
+        foreground = if (SystemClock.uptimeMillis() - quietSince > DIM_AFTER_MS) shade else null
+    }
+
+    /** Someone did something here (a key, a touch, a computer stopped showing): bright again. */
+    fun wake() {
+        quietSince = SystemClock.uptimeMillis()
+        if (foreground != null) foreground = null
     }
 
     /** The screen's name, as computers list it. */
@@ -160,6 +197,9 @@ class Resting(context: Context) : FrameLayout(context) {
     private fun esc(s: String) = s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
 
     companion object {
+        /** The drift's places, in the 1280 x 720 layout's units (as the Xbox app's). */
+        private val PLACES = arrayOf(0f to 0f, 10f to 4f, 14f to -6f, 4f to -12f, -8f to -10f, -14f to 0f, -10f to 10f, 2f to 12f)
+        private const val DIM_AFTER_MS = 10 * 60_000L
         val NIGHT = Color.rgb(0x0A, 0x10, 0x16)
         val INK = Color.rgb(0xE9, 0xF1, 0xF5)
         val MUTED = Color.rgb(0xA3, 0xB3, 0xBD)
