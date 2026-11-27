@@ -53,7 +53,7 @@ jobs:
           mkdir -p "$RUNNER_TEMP/bin" && ln -sf "$(command -v python3)" "$RUNNER_TEMP/bin/python"
           export PATH="$RUNNER_TEMP/bin:$PATH"
           (cd core && cargo test --release)
-          ODP_DIR="$GITHUB_WORKSPACE/odp" ./build.sh test
+          ODP_DIR="$GITHUB_WORKSPACE/odp" bash ./build.sh test
 
   apple:
     if: github.event_name == 'workflow_dispatch' && inputs.apple
