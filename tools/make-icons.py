@@ -5,11 +5,11 @@ system's (../ontiqo-company/house/icons/omninput*.svg); this only renders and pl
 Writes:
   appletv/OmninputScreen/AssetsIOS.xcassets/AppIcon.appiconset/icon-1024.png   iPhone and iPad (full bleed)
   appletv/OmninputScreen/AssetsMac.xcassets/AppIcon.appiconset/*               the Mac (Apple's icon grid)
-  appletv/OmninputScreen/Assets.xcassets/App Icon & Top Shelf Image.brandassets the Apple TV icon's two layers
+  appletv/OmninputScreen/Assets.xcassets/App Icon & Top Shelf Image.brandassets the Apple TV icon's two layers and
+                                                                                its top-shelf banners (the tile and the name)
   android/app/src/main/res/drawable-nodpi/icon.png, icon_fg.png, icon_bg.png  Android (adaptive from 8.0)
   android/app/src/main/res/drawable-anydpi-v26/icon.xml
   android/app/src/main/res/drawable-nodpi/omninput_tile.png                   the resting screen's logo
-  appletv/OmninputScreen/omninput-tile.png                                    the same, for the Apple apps
   xbox/src/omninput-tile.bgra, native-side copy for the kiosk                  the same as raw pixels
 Then run make-xbox-assets.py (it reads the tile written here) and make-banner.py.
 
@@ -92,6 +92,28 @@ def main() -> None:
                     canvas.alpha_composite(tv_fg.resize((h, h), Image.LANCZOS), ((w - h) // 2, 0))
                     canvas.save(target)
 
+    # Apple TV's top shelf: the night background (make-appletv-assets.py's), the tile and the name, as the resting screen.
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("appletv_assets", ROOT / "tools" / "make-appletv-assets.py")
+    tv = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(tv)
+    from PIL import ImageDraw, ImageFont
+    for folder in ("Top Shelf Image.imageset", "Top Shelf Image Wide.imageset"):
+        for target in (brand / folder).glob("top-shelf-*.png"):
+            w, h = Image.open(target).size
+            img = tv.background(w, h)
+            side = int(h * 0.3)
+            fonts = Path("C:/Windows/Fonts")
+            bold = ImageFont.truetype(str(fonts / "segoeuib.ttf"), int(h * 0.16))
+            light = ImageFont.truetype(str(fonts / "segoeui.ttf"), int(h * 0.11))
+            d = ImageDraw.Draw(img)
+            x = int((w - (side + int(h * 0.08) + d.textlength("Omninput", font=bold))) / 2)
+            img.alpha_composite(tile.resize((side, side), Image.LANCZOS), (x, (h - side) // 2))
+            tx = x + side + int(h * 0.08)
+            d.text((tx, h * 0.33), "Omninput", font=bold, fill=tv.INK)
+            d.text((tx + 2, h * 0.52), "Screen", font=light, fill=tv.MUTED)
+            img.convert("RGB").save(target)
+
     # Android: adaptive layers (Android 8 and later) and the tile itself before that.
     nodpi = RES / "drawable-nodpi"
     nodpi.mkdir(exist_ok=True)
@@ -112,7 +134,6 @@ def main() -> None:
     # The resting screens' logo: the tile, small.
     small = tile.resize((160, 160), Image.LANCZOS)
     small.save(nodpi / "omninput_tile.png")
-    small.save(APPLE / "omninput-tile.png")
     small.save(ROOT / "tools" / "omninput-tile-160.png")
     raw = small.resize((128, 128), Image.LANCZOS)
     # Premultiplied BGRA for Direct2D (the Xbox app), straight RGBA for the kiosk's own drawing.
