@@ -163,7 +163,7 @@ final class Resting: UIView {
         clock.text = f.string(from: Date())
         // Against burn-in (a resting screen can stay up for hours): everything over the background moves to a new
         // place each minute, and after ten quiet minutes the screen dims, still readable.
-        let k = bounds.width / 1280
+        let k = scale
         drift = Resting.places[Int(Date().timeIntervalSince1970 / 60) % Resting.places.count]
         let move = CGAffineTransform(translationX: drift.0 * k, y: drift.1 * k)
         for v in subviews where v !== shade { v.transform = move }
@@ -176,7 +176,7 @@ final class Resting: UIView {
 
     /// The mark at its place (72, 56 in the layout, 40 square), drifted with the rest.
     private func placeMark(_ k: CGFloat) {
-        mark.setAffineTransform(CGAffineTransform(translationX: (72 + drift.0) * k, y: (56 + drift.1) * k).scaledBy(x: 40 * k / 24, y: 40 * k / 24))
+        mark.setAffineTransform(CGAffineTransform(translationX: (72 + drift.0) * k, y: (56 + drift.1) * k + top).scaledBy(x: 40 * k / 24, y: 40 * k / 24))
     }
 
     /// Someone did something here (a press, a touch, a computer stopped showing): bright again.
@@ -185,9 +185,17 @@ final class Resting: UIView {
         shade.isHidden = true
     }
 
+    /// Landscape: the 1280 x 720 layout. Upright (an iPad or iPhone held portrait): the same parts on a 760-wide layout
+    /// with the cards one under another, so the screen is filled rather than boxed.
+    private var portrait: Bool { bounds.height > bounds.width * 1.05 }
+    /// (A phone upright: a narrower layout still, so its text isn't too small to read.)
+    private var scale: CGFloat { bounds.width / (portrait ? (bounds.width < 600 ? 540 : 760) : 1280) }
+    /// What a phone's notch or Dynamic Island covers: the parts start below it (the background still fills).
+    private var top: CGFloat { safeAreaInsets.top }
+
     override func layoutSubviews() {
         super.layoutSubviews()
-        let k = bounds.width / 1280
+        let k = scale, portrait = self.portrait
         func font(_ size: CGFloat, _ weight: UIFont.Weight = .regular) -> UIFont { .systemFont(ofSize: size * k, weight: weight) }
         let w = bounds.width, h = bounds.height
         shade.frame = bounds
@@ -211,7 +219,7 @@ final class Resting: UIView {
         problem.font = font(22)
         problem.frame = CGRect(x: 72 * k, y: 338 * k, width: w - 144 * k, height: 60 * k)
         // The three cards: two steps on the left, getting Omninput on the right.
-        let cardY = 420 * k, pad = 22 * k, cw = 300 * k
+        let cardY = 420 * k, pad = 22 * k, cw = portrait ? w - 144 * k : 300 * k
         let inner = cw - 2 * pad
         stepOne.attributedText = Resting.rich(stepOneText, 22 * k, Resting.ink)
         stepTwo.attributedText = Resting.rich(stepTwoText, 22 * k, Resting.ink)
@@ -228,19 +236,30 @@ final class Resting: UIView {
         let oneH = stepOne.sizeThatFits(CGSize(width: inner, height: .greatestFiniteMagnitude)).height
         let twoH = stepTwo.sizeThatFits(CGSize(width: inner, height: .greatestFiniteMagnitude)).height + (pin.isHidden ? 0 : 84 * k)
         let stepH = 2 * pad + numberH + max(oneH, twoH)
-        cards[0].frame = CGRect(x: 72 * k, y: cardY, width: cw, height: stepH)
-        cards[1].frame = CGRect(x: 72 * k + cw + 22 * k, y: cardY, width: cw, height: stepH)
         let getH = getIt.sizeThatFits(CGSize(width: inner, height: .greatestFiniteMagnitude)).height + 2 * pad
-        cards[2].frame = CGRect(x: w - 72 * k - cw, y: cardY, width: cw, height: getH)
+        if portrait {
+            cards[0].frame = CGRect(x: 72 * k, y: cardY, width: cw, height: 2 * pad + numberH + oneH)
+            cards[1].frame = CGRect(x: 72 * k, y: cards[0].frame.maxY + 22 * k, width: cw, height: 2 * pad + numberH + twoH)
+            cards[2].frame = CGRect(x: 72 * k, y: cards[1].frame.maxY + 22 * k, width: cw, height: getH)
+        } else {
+            cards[0].frame = CGRect(x: 72 * k, y: cardY, width: cw, height: stepH)
+            cards[1].frame = CGRect(x: 72 * k + cw + 22 * k, y: cardY, width: cw, height: stepH)
+            cards[2].frame = CGRect(x: w - 72 * k - cw, y: cardY, width: cw, height: getH)
+        }
         for c in cards { c.layer.cornerRadius = 18 * k; c.layer.borderWidth = max(1, k) }
-        for (i, n) in numbers.enumerated() { n.frame = CGRect(x: cards[i].frame.minX + pad, y: cardY + pad, width: inner, height: numberH) }
-        stepOne.frame = CGRect(x: cards[0].frame.minX + pad, y: cardY + pad + numberH, width: inner, height: oneH)
+        for (i, n) in numbers.enumerated() { n.frame = CGRect(x: cards[i].frame.minX + pad, y: cards[i].frame.minY + pad, width: inner, height: numberH) }
+        stepOne.frame = CGRect(x: cards[0].frame.minX + pad, y: cards[0].frame.minY + pad + numberH, width: inner, height: oneH)
         let twoText = stepTwo.sizeThatFits(CGSize(width: inner, height: .greatestFiniteMagnitude)).height
-        stepTwo.frame = CGRect(x: cards[1].frame.minX + pad, y: cardY + pad + numberH, width: inner, height: twoText)
+        stepTwo.frame = CGRect(x: cards[1].frame.minX + pad, y: cards[1].frame.minY + pad + numberH, width: inner, height: twoText)
         pin.frame = CGRect(x: cards[1].frame.minX + pad, y: stepTwo.frame.maxY + 6 * k, width: inner, height: 78 * k)
-        getIt.frame = CGRect(x: cards[2].frame.minX + pad, y: cardY + pad, width: inner, height: getH - 2 * pad)
+        getIt.frame = CGRect(x: cards[2].frame.minX + pad, y: cards[2].frame.minY + pad, width: inner, height: getH - 2 * pad)
         footer.attributedText = Resting.rich(footerText, 18 * k, Resting.muted)
-        footer.frame = CGRect(x: 72 * k, y: h - 70 * k, width: w - 144 * k, height: 30 * k)
+        footer.numberOfLines = portrait ? 0 : 1
+        let footerH = portrait ? footer.sizeThatFits(CGSize(width: w - 144 * k, height: .greatestFiniteMagnitude)).height : 30 * k
+        footer.frame = CGRect(x: 72 * k, y: h - 40 * k - footerH - safeAreaInsets.bottom, width: w - 144 * k, height: footerH)
+        if top > 0 {
+            for v in subviews where v !== shade && v !== footer { v.frame.origin.y += top }
+        }
     }
 
     /// Text with **bold** parts.
