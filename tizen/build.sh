@@ -27,11 +27,15 @@ core() {
 
 native() {
   local emcc=emcc
-  if ! command -v emcc >/dev/null 2>&1; then
-    [ -n "${EMSDK:-}" ] || { echo "Samsung's Emscripten isn't on PATH (set EMSDK to its emsdk folder)" >&2; exit 1; }
-    # shellcheck disable=SC1091
-    source "$EMSDK/emsdk_env.sh" >/dev/null
+  if [ -n "${EMSDK:-}" ]; then
+    # Samsung's bundle (emscripten-release-bundle/emsdk, activated once with `emsdk activate latest-fastcomp`): its
+    # own Python 2 and Node, and emcc from its fastcomp tree.
+    local py node
+    py=$(ls -d "$EMSDK"/python/*/python-* "$EMSDK"/python/* 2>/dev/null | head -1)
+    node=$(ls -d "$EMSDK"/node/*/bin 2>/dev/null | head -1)
+    export PATH="$py:$node:$EMSDK/fastcomp/emscripten:$PATH"
   fi
+  command -v emcc >/dev/null 2>&1 || { echo "Samsung's Emscripten isn't on PATH (set EMSDK to its emsdk folder)" >&2; exit 1; }
   mkdir -p "$out"
   # Threads: the TV's sockets can't be used from the page's main thread, and frames go to the player from a
   # thread of their own. Three run for the app's life (network, sending, player).
@@ -43,8 +47,8 @@ native() {
 
 package() {
   local tizen=${TIZEN_STUDIO:-$HOME/tizen-studio}/tools/ide/bin/tizen
-  [ -x "$tizen" ] || [ -x "$tizen.bat" ] || { echo "Tizen Studio's CLI isn't at $tizen" >&2; exit 1; }
-  [ -x "$tizen" ] || tizen=$tizen.bat
+  [ -f "$tizen" ] || tizen=$tizen.bat
+  [ -f "$tizen" ] || { echo "Tizen Studio's CLI isn't at ${tizen%.bat}" >&2; exit 1; }
   [ -n "${TIZEN_PROFILE:-}" ] || { echo "set TIZEN_PROFILE to a certificate profile from Tizen Studio's Certificate Manager" >&2; exit 1; }
   rm -f "$out"/*.wgt
   "$tizen" package -t wgt -s "$TIZEN_PROFILE" -- "$out"

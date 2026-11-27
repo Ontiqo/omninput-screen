@@ -39,6 +39,17 @@ The pictures (`app/icon.png`, 512 x 423 for Smart Hub, and `app/omninput-tile.pn
 Needs Rust with `wasm32-unknown-unknown`, Python, Node (tests), the odp repository beside this one (`ODP_DIR` to say
 elsewhere), Samsung's Emscripten for the native module and Tizen Studio's CLI for the package.
 
+- **Samsung's Emscripten** (1.39.4.7, fastcomp; developer.samsung.com, WebAssembly, Download): unzip, then once
+  `emsdk activate latest-fastcomp` in `emscripten-release-bundle/emsdk` (it writes `~/.emscripten`); then
+  `EMSDK=<that emsdk folder> ./build.sh native`. It brings its own Python 2 and Node; the build script uses them.
+  The WASM Player and Sockets Extension headers are in its `system/include/samsung`.
+- **Tizen Studio's CLI** (6.1, per user, e.g. `~/tizen-studio`): `TIZEN_STUDIO=~/tizen-studio`. Its installer and
+  `package-manager-cli.exe` ask Windows for admin rights they don't need: run them with
+  `__COMPAT_LAYER=RunAsInvoker`. The web CLI alone packs and signs; the TV Extension (emulator, Samsung
+  certificates) is a Package Manager install of its own.
+- **A certificate profile**: `tizen certificate` and `tizen security-profiles add` make a plain Tizen one on the
+  computer (enough to pack and check the package); TVs and the TV emulator take only a Samsung one (below).
+
 ```
 ./build.sh core       # core.wasm and the page into build/widget
 ./build.sh test       # core, then the app's logic against odp-check on 127.0.0.1
@@ -66,12 +77,14 @@ To look at the resting screen on a computer: `test/preview.html` (`?pin=123456`,
 | The announcement on a real network | `core/examples/announce.rs` on Linux, `avahi-browse -rt _odp-receiver._tcp` | resolved: name, address, port 54330, TXT `v id fp name paired role` |
 | `core.wasm` loads in an engine without reference types | `wasm-for-older-tvs.py` | features used: bulk memory, sign extension, non-trapping float-to-int (all in Chromium 76) |
 | The resting screen and the settings at 1920 x 1080 | `test/preview.html` in Chrome | as the other apps |
-| The native module built with Samsung's Emscripten; the app in the TV emulator; the WASM Player; the remote's keys on Tizen; Sockets Extension behaviour | Tizen Studio, the emulator | not yet (below) |
+| The native module built with Samsung's Emscripten 1.39.4.7 against Samsung's own WASM Player and socket headers | `./build.sh native` on Windows | builds without errors or warnings: `tv.js`, `tv.wasm` (104 kB), `tv.worker.js`, `tv.js.mem` |
+| The package | `./build.sh package` with a plain Tizen certificate | `OmninputScreen.wgt`, 415 kB, signed (author and distributor signatures) |
+| The app in the TV emulator; the WASM Player; the remote's keys on Tizen; Sockets Extension behaviour (`tizentvwasm` in the TV's engine; nothing else provides it) | the TV emulator | not yet: the emulator is part of the TV Extension, whose licence is Ben's to accept, and it installs only Samsung-signed apps |
 | Pictures and sound on a TV, latency, HEVC, 4K, the mDNS socket on a TV | Ben's Samsung TV | not yet |
 
-The C++ module has been checked by a compiler only against stand-ins for Samsung's headers (`test/native/samsung/`),
-written from Samsung's documentation and its Moonlight port (SamsungDForum/moonlight-chrome, `wasm/wasmplayer.cpp`);
-the first build with Samsung's Emscripten may need small changes.
+The C++ module follows Samsung's own Moonlight port (SamsungDForum/moonlight-chrome, `wasm/wasmplayer.cpp`) for the
+WASM Player. On Linux it is built against stand-ins for Samsung's headers (`test/native/samsung/`) to check the
+network thread with ordinary sockets; the TV build uses Samsung's real headers.
 
 ## What the emulator can and can't check
 
@@ -82,8 +95,10 @@ with a Samsung certificate, so even the emulator needs Ben's Samsung certificate
 
 ## What needs Ben
 
-1. **Tizen Studio's licence.** Installing Tizen Studio (and its TV Extension) accepts Samsung's Tizen Studio licence
-   agreement; Ben accepts it himself (or says so).
+1. **The TV Extension's licence.** Tizen Studio itself is installed (Ben accepted its licence on 2026-11-27). The TV
+   Extension (`TV-SAMSUNG-Public`, its emulator `TV-SAMSUNG-Public-Emulator`) comes with a further licence, Samsung's
+   "TV App SDK License and Terms of Use", and the Samsung Certificate Extension (`cert-add-on`) with its own: Ben
+   accepts these (Package Manager, Extension SDK, install TV Extensions and Samsung Certificate Extension), or says so.
 2. **Certificates** (Tizen Studio, Tools, Certificate Manager, `+`, Samsung, TV): sign in with his Samsung account,
    create the author certificate (keep it and its password: every update must be signed with it) and the
    distributor certificate, adding his TV's DUID (from the TV in Developer Mode, or Device Manager once connected).
