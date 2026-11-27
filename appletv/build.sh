@@ -45,6 +45,17 @@ xcrun --sdk $sdk swiftc -O -target "$swift_target" -sdk "$sdkpath" ${extra[@]+"$
 # Apple TV (3), iPhone and iPad (1, 2), or a Mac (6, as iPad apps on a Mac).
 case "$kind" in ios*) family='<integer>1</integer><integer>2</integer>' ;; mac) family='<integer>2</integer><integer>6</integer>' ;; *) family='<integer>3</integer>' ;; esac
 sed -e "s/__PLATFORM__/$platform/" -e "s|__FAMILY__|$family|" "$here/OmninputScreen/Info.plist" > "$contents/Info.plist"
+# What Xcode stamps into every app it builds; App Store Connect reads the SDK and Xcode from these (without them an
+# upload fails as built with an unsupported Xcode, and tvOS asks for bitcode).
+xcver=$(xcodebuild -version | awk 'NR==1{print $2}'); xcbuild=$(xcodebuild -version | awk 'NR==2{print $3}')
+xcnum=$(echo "$xcver" | awk -F. '{printf "%d%d%d", $1, ($2==""?0:$2), ($3==""?0:$3)}')
+sdkver=$(xcrun --sdk $sdk --show-sdk-version); sdkbuild=$(xcrun --sdk $sdk --show-sdk-build-version)
+for kv in "DTPlatformName string $sdk" "DTPlatformVersion string $sdkver" "DTSDKName string $sdk$sdkver" \
+          "DTSDKBuild string $sdkbuild" "DTPlatformBuild string $sdkbuild" "DTXcode string $(printf %04d "$xcnum")" \
+          "DTXcodeBuild string $xcbuild" "DTCompiler string com.apple.compilers.llvm.clang.1_0" \
+          "BuildMachineOSBuild string $(sw_vers -buildVersion)"; do
+  /usr/libexec/PlistBuddy -c "Add :${kv%% *} ${kv#* }" "$contents/Info.plist" >/dev/null 2>&1 || true
+done
 if [ "$kind" = mac ]; then
   /usr/libexec/PlistBuddy -c "Delete :LSRequiresIPhoneOS" -c "Delete :MinimumOSVersion" -c "Add :LSMinimumSystemVersion string 14.0"     -c "Add :LSApplicationCategoryType string public.app-category.utilities" "$contents/Info.plist" >/dev/null
 fi
@@ -76,6 +87,9 @@ elif [ "$kind" = mac ]; then
 </dict></plist>
 PLIST
   codesign -s "${SIGN_IDENTITY:--}" -f --entitlements "$out/entitlements.plist" "$app"
+elif [ -n "${NO_SIGN:-}" ]; then
+  # NO_SIGN=1: left unsigned, to be signed elsewhere (rcodesign with the App Store profile, for TestFlight).
+  :
 else
   [ -n "${PROFILE:-}" ] || { echo "set PROFILE to the provisioning profile (.mobileprovision)"; exit 2; }
   cp "$PROFILE" "$app/embedded.mobileprovision"
