@@ -36,10 +36,7 @@ const Ui = (() => {
   }
 
   function steps() {
-    if (pin && room) {
-      $("step").innerHTML = "Choose <b>" + esc(screenName || "this screen") + "</b> and type this PIN:";
-      $("pin").textContent = pin.slice(0, 3) + " " + pin.slice(3);
-    } else if (pin) {
+    if (pin) {
       $("step").innerHTML = "Type this PIN on the computer:";
       $("pin").textContent = pin.slice(0, 3) + " " + pin.slice(3);
     } else {
@@ -47,7 +44,8 @@ const Ui = (() => {
       $("pin").textContent = "";
     }
     const hold = "Press <b>&#9660;</b> for this screen's settings";
-    $("lead").textContent = room ? "This meeting room's screen is" : "This screen is";
+    // As the Android and Apple TV apps say it.
+    $("lead").textContent = room ? "Meeting room" : "This screen is";
     $("footer").innerHTML = address ? "Not listed? Add it by address: <b>" + esc(address) + "</b> · " + hold : hold;
   }
 
