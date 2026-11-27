@@ -64,6 +64,8 @@ struct App {
     active: Instant,
     /// When this app last opened pairing by itself.
     opened: Option<Instant>,
+    /// The settings menu at rest: open, and the line chosen.
+    menu: Option<usize>,
     /// The DNS-SD registration (kept while the app runs).
     _announced: Option<windows::Networking::Sockets::StreamSocketListener>,
 }
@@ -172,11 +174,53 @@ impl App {
         let local = std::env::args().any(|a| a == "--local");
         let announced = if local { None } else { announce(&name, receiver.port(), &receiver.fingerprint()).map_err(|e| eprintln!("announce: {e}")).ok() };
         let sound = audio::Sound::new().map_err(|e| eprintln!("{e}")).ok();
+        // A meeting room's screen, as it was left (its own switch, in the settings).
+        if std::fs::read_to_string(data_dir().join("room")).is_ok_and(|s| s.trim() == "on") {
+            receiver.set_room(true);
+        }
+        // Checks: --menu opens the settings at once, --room turns the meeting room on (no controller here).
+        if std::env::args().any(|a| a == "--room") {
+            receiver.set_room(true);
+        }
         // Checks: --pair opens pairing at once (no controller to press A with).
         if std::env::args().any(|a| a == "--pair") {
             receiver.pairing(true);
         }
-        Ok(App { receiver, events, video, sound, pad: pad::Pad::default(), input: Default::default(), modifiers: 0, name, pin: None, address, problem: None, showing: None, drawn_rest: None, active: Instant::now(), opened: None, _announced: announced })
+        Ok(App { receiver, events, video, sound, pad: pad::Pad::default(), input: Default::default(), modifiers: 0, menu: std::env::args().any(|a| a == "--menu").then_some(0), name, pin: None, address, problem: None, showing: None, drawn_rest: None, active: Instant::now(), opened: None, _announced: announced })
+    }
+
+    /// The settings menu's lines.
+    fn menu_lines(&self) -> Vec<String> {
+        vec![format!("Meeting room: {}", if self.receiver.room() { "on" } else { "off" }), "Close".into()]
+    }
+
+    /// A key (or button, as its key) at rest: A or Enter asks for a PIN; Menu opens the settings, whose lines the d-pad
+    /// or arrows choose, A or Enter does, and B, Escape or Menu closes.
+    fn at_rest(&mut self, usage: u16) {
+        self.drawn_rest = None;
+        let Some(chosen) = self.menu else {
+            match usage {
+                0x65 => self.menu = Some(0),
+                0x28 => self.receiver.pairing(true),
+                _ => {}
+            }
+            return;
+        };
+        let count = self.menu_lines().len();
+        match usage {
+            0x52 => self.menu = Some((chosen + count - 1) % count),
+            0x51 | 0x2B => self.menu = Some((chosen + 1) % count),
+            0x29 | 0x65 => self.menu = None,
+            0x28 | 0x2C => match chosen {
+                0 => {
+                    let on = !self.receiver.room();
+                    self.receiver.set_room(on);
+                    let _ = std::fs::write(data_dir().join("room"), if on { "on" } else { "off" });
+                }
+                _ => self.menu = None,
+            },
+            _ => {}
+        }
     }
 
     /// One turn: what the receiver said, the controller, and the picture. Returns quickly.
@@ -245,8 +289,8 @@ impl App {
             }
             if self.showing.is_some() {
                 self.receiver.key(usage, down, 0);
-            } else if usage == 0x28 && down {
-                self.receiver.pairing(true);
+            } else if down {
+                self.at_rest(usage);
             }
         }
         // The keyboard, mouse and remote: to the computer showing; at rest, Enter or a click asks for a PIN, as A does.
@@ -262,8 +306,8 @@ impl App {
                     self.modifiers = if down { self.modifiers | bit } else { self.modifiers & !bit };
                     if self.showing.is_some() {
                         self.receiver.key(usage, down, self.modifiers);
-                    } else if usage == 0x28 && down {
-                        self.receiver.pairing(true);
+                    } else if down {
+                        self.at_rest(usage);
                     }
                 }
                 input::Input::Pointer { x, y, buttons, wheel } => {
@@ -271,7 +315,7 @@ impl App {
                         if let Some((px, py)) = input::on_picture(x, y, self.video.picture) {
                             self.receiver.pointer(px, py, buttons, wheel);
                         }
-                    } else if buttons & odp::input::buttons::LEFT != 0 {
+                    } else if buttons & odp::input::buttons::LEFT != 0 && self.menu.is_none() {
                         self.receiver.pairing(true);
                     }
                 }
@@ -284,7 +328,17 @@ impl App {
         }
         // At rest: the resting screen, redrawn when it changes and every few seconds.
         if self.showing.is_none() && self.drawn_rest.is_none_or(|t| t.elapsed() > Duration::from_secs(5)) {
-            let r = video::Resting { name: &self.name, pin: self.pin.as_deref(), address: &self.address, problem: self.problem.as_deref(), shift: drift(), dim: self.active.elapsed() > DIM_AFTER };
+            let lines = self.menu_lines();
+            let r = video::Resting {
+                name: &self.name,
+                pin: self.pin.as_deref(),
+                address: &self.address,
+                problem: self.problem.as_deref(),
+                shift: drift(),
+                dim: self.active.elapsed() > DIM_AFTER,
+                menu: self.menu.map(|i| (lines.as_slice(), i)),
+                room: self.receiver.room(),
+            };
             if let Err(err) = self.video.rest(&r) {
                 eprintln!("{err}");
             }

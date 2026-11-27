@@ -56,6 +56,10 @@ pub struct Resting<'a> {
     /// Against burn-in: the layout's drift (in the 1280 x 720 layout's units), and dimmed after a quiet spell.
     pub shift: (f32, f32),
     pub dim: bool,
+    /// The settings menu, when open: its lines and the one chosen.
+    pub menu: Option<(&'a [String], usize)>,
+    /// A meeting room's screen: anyone in the room may show on it with the PIN.
+    pub room: bool,
 }
 
 impl Video {
@@ -301,6 +305,28 @@ impl Video {
             card(908.0, 420.0, 300.0, 96.0)?;
             text("No Omninput yet?", 930.0, 440.0, 19.0, false, ink, 256.0, false)?;
             text("omninput.app/get", 930.0, 466.0, 19.0, false, link, 256.0, false)?;
+            if r.room {
+                text("Meeting room: anyone here can show with the PIN.", 72.0, 368.0, 22.0, false, green, 0.0, false)?;
+            }
+            // The settings: the way in, or the menu itself (the d-pad or arrows choose, A or Enter does it, B goes back).
+            match r.menu {
+                None => text("Menu button: settings", 930.0, 540.0, 19.0, false, muted, 256.0, false)?,
+                Some((lines, chosen)) => {
+                    let ch = 64.0 + lines.len() as f32 * 44.0;
+                    card(908.0, 420.0 - ch - 20.0, 300.0, ch)?;
+                    text("Settings", 930.0, 420.0 - ch, 19.0, true, muted, 256.0, false)?;
+                    for (i, line) in lines.iter().enumerate() {
+                        let y = 420.0 - ch + 36.0 + i as f32 * 44.0;
+                        if i == chosen {
+                            let shape = D2D1_ROUNDED_RECT { rect: D2D_RECT_F { left: 918.0 * k, top: (y - 6.0) * k, right: 1198.0 * k, bottom: (y + 34.0) * k }, radiusX: 10.0 * k, radiusY: 10.0 * k };
+                            let pick = self.d2d.CreateSolidColorBrush(&rgba(0x2EE0A4, 0.22), None).map_err(e("brush"))?;
+                            self.d2d.FillRoundedRectangle(&shape, &pick);
+                        }
+                        text(line, 930.0, y, 21.0, i == chosen, ink, 256.0, false)?;
+                    }
+                    text("A: choose   B: back", 930.0, 540.0, 19.0, false, muted, 256.0, false)?;
+                }
+            }
             if !r.address.is_empty() {
                 text(&format!("Not listed? Add it by address: {}", r.address), 72.0, 654.0, 18.0, false, muted, 0.0, false)?;
             }
