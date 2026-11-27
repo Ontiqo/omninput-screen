@@ -56,7 +56,8 @@ struct App {
     name: String,
     pin: Option<String>,
     address: String,
-    problem: Option<String>,
+    /// Something to say on the resting screen, and since when: it goes after a minute, or once a computer pairs or shows.
+    problem: Option<(String, Instant)>,
     /// The computer showing now (its slot), and whether the decoder needs a key frame.
     showing: Option<u32>,
     drawn_rest: Option<Instant>,
@@ -252,16 +253,23 @@ impl App {
                 }
                 Event::Inputs => self.drawn_rest = None,
                 Event::Problem(p) => {
-                    self.problem = Some(p);
+                    // A computer that tried to pair while no PIN showed: say what to do here.
+                    let p = if p.contains("not pairing") { format!("{} Press A to show a PIN, then try again.", p.trim_end_matches('.')) } else { p };
+                    self.problem = Some((p, Instant::now()));
+                    self.drawn_rest = None;
+                }
+                Event::Paired { .. } => {
+                    self.problem = None;
                     self.drawn_rest = None;
                 }
                 Event::Started { slot, codec, .. } => {
+                    self.problem = None;
                     // The newest computer shows (several at once: the last to start; the TV apps split the screen).
                     self.showing = Some(slot);
                     self.receiver.focus(slot);
                     match self.video.start(&codec) {
                         Ok(()) => self.receiver.decoder_failed(slot), // starts from a key frame
-                        Err(err) => self.problem = Some(format!("This console can't show {codec}: {err}")),
+                        Err(err) => self.problem = Some((format!("This console can't show {codec}: {err}"), Instant::now())),
                     }
                 }
                 Event::Frame { slot, data, .. } if Some(slot) == self.showing => match self.video.frame(&data) {
@@ -347,7 +355,7 @@ impl App {
                 name: &self.name,
                 pin: self.pin.as_deref(),
                 address: &self.address,
-                problem: self.problem.as_deref(),
+                problem: self.problem.as_ref().filter(|(_, at)| at.elapsed() < Duration::from_secs(60)).map(|(p, _)| p.as_str()),
                 shift: drift(),
                 dim: self.active.elapsed() > DIM_AFTER,
                 menu: self.menu.map(|i| (lines.as_slice(), i)),
