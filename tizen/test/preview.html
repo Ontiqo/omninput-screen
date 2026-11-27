@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<!-- The resting screen on a computer, to look at its layout: ?pin=123456, ?problem=text, ?settings, ?dim. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Omninput Screen (preview)</title>
+<link rel="stylesheet" href="../app/style.css">
+</head>
+<body>
+<video id="picture" muted></video>
+<div id="resting">
+  <div id="stage">
+    <div id="drift">
+      <div class="brand"><img src="../app/omninput-tile.png" alt=""><span>Omninput</span></div>
+      <div id="clock"></div>
+      <div id="heading">
+        <div id="lead">This screen is</div>
+        <div id="name"></div>
+        <div id="problem"></div>
+      </div>
+      <div id="cards">
+        <div class="card"><div class="n">1</div>On your computer, open <b>Omninput</b>, then <b>Screens</b>.</div>
+        <div class="card"><div class="n">2</div><div id="step"></div><div id="pin"></div></div>
+      </div>
+      <div class="card" id="get">No Omninput yet?<br><span>omninput.app/get</span></div>
+      <div id="footer"></div>
+    </div>
+    <div id="settings">
+      <div class="panel">
+        <h2>This screen</h2>
+        <div id="menu">
+          <div class="item" data-do="rename">Rename this screen…</div>
+          <div class="item" data-do="forget">Forget the computers paired here</div>
+        </div>
+        <div id="rename" style="display:none">
+          <input id="newname" type="text" maxlength="40">
+          <div class="hint">Press <b>Done</b> to keep the name, <b>Back</b> to leave it.</div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div id="shade"></div>
+</div>
+<script src="../app/ui.js"></script>
+<script>
+  const q = new URLSearchParams(location.search);
+  Ui.init();
+  Ui.name(q.get("name") || "Samsung TV");
+  Ui.address("192.168.1.20:54330");
+  if (q.get("pin")) Ui.pin(q.get("pin"));
+  if (q.get("problem")) Ui.problem(q.get("problem"));
+  if (q.has("settings")) Ui.openSettings();
+  if (q.has("dim")) document.getElementById("resting").classList.add("dim");
+  addEventListener("keydown", (e) => { if (Ui.settingsOpen()) Ui.settingsKey(e.keyCode, () => {}); else if (e.keyCode === 40) Ui.openSettings(); });
+</script>
+</body>
+</html>

@@ -8,3 +8,5 @@ appletv/build/
 .DS_Store
 xbox/target/
 xbox/package/Assets/
+tizen/core/target/
+tizen/build/

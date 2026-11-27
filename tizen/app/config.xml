@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<widget xmlns="http://www.w3.org/ns/widgets" xmlns:tizen="http://tizen.org/ns/widgets" id="https://omninput.app/screen/tizen" version="1.0.0" viewmodes="maximized">
+    <tizen:application id="OntiqoScrn.OmninputScreen" package="OntiqoScrn" required_version="6.0"/>
+    <content src="index.html"/>
+    <name>Omninput Screen</name>
+    <description>Shows a computer's screen on this TV when Omninput casts to it, with the remote's keys sent back.</description>
+    <author href="https://omninput.app">Ontiqo</author>
+    <icon src="icon.png"/>
+    <feature name="http://tizen.org/feature/screen.size.all"/>
+    <!-- Listening for computers, their media and the mDNS announcement (Tizen Sockets Extension). -->
+    <tizen:privilege name="http://tizen.org/privilege/internet"/>
+    <!-- The remote's media, channel and number keys, sent to the computer showing. -->
+    <tizen:privilege name="http://tizen.org/privilege/tv.inputdevice"/>
+    <!-- This TV's address for the resting screen, and whether its panel is 4K. -->
+    <tizen:privilege name="http://developer.samsung.com/privilege/network.public"/>
+    <tizen:privilege name="http://developer.samsung.com/privilege/productinfo"/>
+    <tizen:setting screen-orientation="landscape" context-menu="disable" background-support="disable" encryption="disable" install-location="auto" hwkey-event="enable"/>
+</widget>
