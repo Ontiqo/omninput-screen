@@ -8,7 +8,8 @@
     get(k) { try { return localStorage.getItem(k); } catch (_) { return null; } },
     set(k, v) { try { localStorage.setItem(k, v); } catch (_) {} },
   };
-  const lg = !!(window.webOS && window.webOS.service);
+  // LG's own browser says "Web0S" (webOSTV.js, shipped in the package, defines webOS anywhere).
+  const lg = /Web0S|webOS/.test(navigator.userAgent) && !!(window.webOS && window.webOS.service);
   const platform = lg ? "LG TV" : /VIDAA|Hisense/i.test(navigator.userAgent) ? "Hisense TV" : "TV";
 
   // This TV's address, to look for computers on its network: LG's connection manager says it; elsewhere only an

@@ -20,6 +20,8 @@ page() {
   for f in screen.js ui.js keys.js sound.js style.css omninput-tile.png; do cp "$here/../tizen/app/$f" "$out/"; done
   cp "$odp/web/page/mse.js" "$out/"
   cp "$here/app/"*.html "$here/app/"*.js "$out/"
+  # LG's webOSTV.js 1.2.13 (Apache 2.0, from LG's webOS-TV-app-samples): its services, here the TV's address.
+  cp "$here/app/webostv/webOSTV.js" "$here/app/webostv/LICENSE-2.0.txt" "$out/"
   # LG: its app description and icons (80 and 130 square) from the Omninput tile.
   python - "$here/../tizen/app/icon.png" "$out" <<'PY'
 import json, sys
