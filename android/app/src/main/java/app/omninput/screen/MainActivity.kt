@@ -156,6 +156,31 @@ class MainActivity : Activity(), OdpListener {
         waiting = Resting(this)
         waiting.touch = touchDevice
         root.addView(waiting, FrameLayout.LayoutParams(-1, -1))
+        // A screen reader (TalkBack) can't make the raw tap and touch-and-hold the gestures take: on a tablet or phone
+        // the resting screen offers them as its own actions, said in words.
+        if (touchDevice) {
+            if (android.os.Build.VERSION.SDK_INT >= 28) waiting.isScreenReaderFocusable = true
+            waiting.accessibilityDelegate = object : android.view.View.AccessibilityDelegate() {
+                override fun onInitializeAccessibilityNodeInfo(host: android.view.View, info: android.view.accessibility.AccessibilityNodeInfo) {
+                    super.onInitializeAccessibilityNodeInfo(host, info)
+                    info.isClickable = true
+                    info.isLongClickable = true
+                    info.addAction(android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK, "Show a PIN"))
+                    info.addAction(android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_LONG_CLICK, "This screen's settings"))
+                }
+                override fun performAccessibilityAction(host: android.view.View, action: Int, args: android.os.Bundle?): Boolean = when (action) {
+                    android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK -> {
+                        if (handle != 0L && !showing) Odp.pairing(handle, true)
+                        true
+                    }
+                    android.view.accessibility.AccessibilityNodeInfo.ACTION_LONG_CLICK -> {
+                        openSettings()
+                        true
+                    }
+                    else -> super.performAccessibilityAction(host, action, args)
+                }
+            }
+        }
         // A meeting room's code stays in a corner while someone shows their screen, so the next person can join.
         val d = resources.displayMetrics.density
         code = TextView(this).apply {
