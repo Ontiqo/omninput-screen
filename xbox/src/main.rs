@@ -309,6 +309,14 @@ impl App {
                     self.drawn_rest = None;
                 }
                 Event::Inputs => self.drawn_rest = None,
+                // The computer's answer to "Switch to" (ODP 1.3): when it didn't switch, its reason replaces "Asked …".
+                Event::Switched { id, ok, text } => {
+                    log(&format!("switch to {id}: {}", if ok { "done" } else { &text }));
+                    if !ok && !text.is_empty() {
+                        self.problem = Some((text, Instant::now()));
+                        self.drawn_rest = None;
+                    }
+                }
                 Event::Problem(p) => {
                     // A computer that tried to pair while no PIN showed: say what to do here.
                     let p = if p.contains("no PIN was showing") { format!("{} Press A to show a PIN, then try again.", p.trim_end_matches('.')) } else { p };
