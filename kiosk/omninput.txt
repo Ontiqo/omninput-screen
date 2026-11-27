@@ -1,0 +1,21 @@
+# Omninput screen settings. Edit this file from any computer (it's on the card's or disk's boot partition).
+#
+# protected_films=yes: on a PC, install Google Chrome from Google the next time this screen starts with a network, so
+# Cinema can play protected titles (Netflix and similar) here. Google's terms for Chrome then apply to this screen.
+# Not needed on a Raspberry Pi (its Chromium can already).
+protected_films=no
+
+# meeting_room=yes: this screen is a meeting room's. Its code always shows (in a corner while someone presents);
+# anyone in the room shows their screen with the code, and the screen forgets them when they stop.
+meeting_room=no
+
+# The TV this screen is plugged into, through HDMI-CEC (where the TV has it turned on):
+# tv_on_when_shown=yes turns the TV on and switches it to this input when a computer starts showing here.
+tv_on_when_shown=yes
+# tv_off_after_minutes=30 puts the TV to standby after 30 minutes with nothing shown (0: never).
+tv_off_after_minutes=0
+
+# airplay=yes: iPhones, iPads and Macs can show their screen here too (Screen Mirroring), under this screen's name,
+# with their sound. It uses UxPlay, an open-source AirPlay receiver: it isn't Apple's, so an Apple update can change
+# what works. A computer showing through Omninput comes first.
+airplay=no

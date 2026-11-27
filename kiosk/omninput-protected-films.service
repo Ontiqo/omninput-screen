@@ -1,0 +1,14 @@
+# Installs Google Chrome for protected films when the kiosk's owner asked for it (omninput-protected-films.sh).
+[Unit]
+Description=Omninput screen: Google Chrome for protected films, if asked for
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/lib/omninput/omninput-protected-films.sh
+# The network may come up late on Wi-Fi: try again at the next boot.
+SuccessExitStatus=0
+
+[Install]
+WantedBy=multi-user.target

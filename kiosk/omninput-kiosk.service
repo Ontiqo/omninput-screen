@@ -1,0 +1,21 @@
+# Omninput as a screen of its own (the kiosk images, docs/KIOSK.md): the engine in kiosk mode, which keeps a pairing
+# PIN on the screen and shows paired computers' screens on it, drawing straight to the display (no desktop).
+[Unit]
+Description=Omninput screen: shows other computers' screens here
+# Not after systemd-user-sessions: Pi OS's first-boot wizard holds that until someone answers it on the console.
+After=network-online.target omninput-sound.service seatd.service
+Wants=network-online.target omninput-sound.service
+
+[Service]
+User=omninput
+Environment=OMNINPUT_KIOSK=1
+# The box's one sound server (omninput-sound.service).
+Environment=PULSE_SERVER=unix:/run/pulse/native
+# Cinema's browser runs in cage, which takes the display through seatd (nobody is signed in).
+Environment=LIBSEAT_BACKEND=seatd
+ExecStart=/opt/omninput/omninput-agent run
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,13 @@
+# The kiosk's sound (docs/KIOSK.md): PulseAudio in system mode, one server for the whole box, which the omninput user
+# (in pulse-access) plays a casting computer's sound through. A kiosk has nobody signed in to run their own.
+[Unit]
+Description=Sound for the Omninput screen
+After=sound.target
+
+[Service]
+ExecStart=/usr/bin/pulseaudio --system --disallow-exit --daemonize=no --log-target=journal
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target
