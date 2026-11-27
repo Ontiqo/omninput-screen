@@ -149,9 +149,13 @@ impl App {
         }
         // What this console decodes in hardware, and how big (an original Xbox One: H.264 at 1080p only).
         use windows::Win32::Graphics::Direct3D11::{D3D11_DECODER_PROFILE_H264_VLD_NOFGT, D3D11_DECODER_PROFILE_HEVC_VLD_MAIN};
-        let (hw, hh) = video.largest(&D3D11_DECODER_PROFILE_H264_VLD_NOFGT);
+        // H.264 at 4K: the hardware's own answer for H.264 isn't reliable (a Series X says 1080p, yet showed a 4K H.264
+        // stream), so it goes by the console: every Xbox with HEVC hardware (One S, One X, Series) takes 4K H.264; an
+        // original One (no HEVC hardware) 1080p.
+        let hevc = video::decodes_hevc(&video);
+        let (hw, hh) = if hevc { (3840, 2160) } else { video.largest(&D3D11_DECODER_PROFILE_H264_VLD_NOFGT) };
         let mut decode = vec![odp::control::Decode { codec: "h264".into(), max_w: hw, max_h: hh, max_fps: 60, hw: true }];
-        if video::decodes_hevc(&video) {
+        if hevc {
             let (w, h) = video.largest(&D3D11_DECODER_PROFILE_HEVC_VLD_MAIN);
             decode.push(odp::control::Decode { codec: "hevc".into(), max_w: w, max_h: h, max_fps: 60, hw: true });
         }
