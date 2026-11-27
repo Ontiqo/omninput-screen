@@ -276,9 +276,26 @@ final class ScreenController: GCEventViewController {
         service = s
     }
 
+    /// Something to say on the resting screen (a computer that stopped answering, a PIN that didn't match), and since
+    /// when: it goes after a minute, or once a computer pairs or shows.
+    private var said: (text: String, at: Date)?
+
     private func showWaiting(pin: String?) {
         waiting.isHidden = false
         waiting.show(pin: pin, address: "\(address()):\(port)")
+        if let said {
+            let left = 60 - Date().timeIntervalSince(said.at)
+            if left > 0 {
+                waiting.showProblem(said.text)
+                DispatchQueue.main.asyncAfter(deadline: .now() + left) { [weak self] in
+                    guard let self, self.said?.at == said.at else { return }
+                    self.said = nil
+                    if !self.showing { self.showWaiting(pin: self.pin) }
+                }
+            } else {
+                self.said = nil
+            }
+        }
     }
 
     /// This Apple TV's IPv4 address (Ethernet or Wi-Fi).
@@ -349,12 +366,22 @@ final class ScreenController: GCEventViewController {
             if !showing { showWaiting(pin: pin) }
         case "paired":
             keepFiles()
-            if !showing { showWaiting(pin: nil) }
+            said = nil
+            if !showing { showWaiting(pin: pin) }
         case "problem":
             checkLog("odp problem \(e["text"] as? String ?? "")")
-            // Before it starts, the reason it couldn't.
-            if receiver == nil, let text = e["text"] as? String { waiting.showProblem("Couldn't start listening for computers: \(text).") }
+            // Before it starts, the reason it couldn't; once listening, what went wrong, on the resting screen.
+            guard let text = e["text"] as? String else { break }
+            if receiver == nil {
+                waiting.showProblem("Couldn't start listening for computers: \(text).")
+            } else {
+                said = (text, Date())
+                if !showing { showWaiting(pin: pin) }
+            }
         case "started":
+            said = nil
+            // The settings close: the picture has the screen and the remote.
+            if presentedViewController != nil { dismiss(animated: false) }
             waiting.isHidden = true
             let slot = UInt32(e["slot"] as? Int ?? 0)
             // A computer starting again keeps its tile; a new one gets the next (and the remote, as the receiver
@@ -406,7 +433,7 @@ final class ScreenController: GCEventViewController {
             if !showing { showWaiting(pin: pin) }
         case "renamed":
             waiting.setName(e["name"] as? String ?? "Apple TV")
-            if !showing { showWaiting(pin: nil) }
+            if !showing { showWaiting(pin: pin) }
             keepFiles()
             advertise(e["name"] as? String ?? "Apple TV")
         case "cinema.open":

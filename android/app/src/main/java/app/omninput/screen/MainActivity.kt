@@ -101,6 +101,11 @@ class MainActivity : Activity(), OdpListener {
     private var port = 0
     private var fingerprint = ""
     private var problemShown = false
+    /** Something to say on the resting screen (a computer that stopped answering, a PIN that didn't match), and since
+     *  when: it goes after a minute, or once a computer pairs or shows. */
+    private var said: Pair<String, Long>? = null
+    /** This screen's settings or its rename box, while open (they close when a computer starts showing). */
+    private var dialog: android.app.Dialog? = null
     /** A meeting room's screen (kept in the app's settings). */
     private var room = false
 
@@ -246,6 +251,15 @@ class MainActivity : Activity(), OdpListener {
     private fun showWaiting(pin: String?) {
         waiting.visibility = View.VISIBLE
         waiting.show(pin, address())
+        said?.let { (text, at) ->
+            val left = 60_000 - (android.os.SystemClock.uptimeMillis() - at)
+            if (left > 0) {
+                waiting.problem(text)
+                main.postDelayed({ if (said?.second == at) { said = null; if (!showing) showWaiting(this.pin) } }, left)
+            } else {
+                said = null
+            }
+        }
     }
 
     override fun onEvent(json: String, data: ByteArray?) {
@@ -267,13 +281,26 @@ class MainActivity : Activity(), OdpListener {
                 showCode()
                 if (!showing) showWaiting(pin)
             }
-            "paired" -> if (!showing) showWaiting(null)
-            // Before it starts, the reason it couldn't.
+            "paired" -> {
+                said = null
+                if (!showing) showWaiting(pin)
+            }
+            // Before it starts, the reason it couldn't; once listening, what went wrong, on the resting screen.
             "problem" -> {
                 android.util.Log.w("OmninputScreen", e.optString("text"))
-                if (handle == 0L) { problemShown = true; waiting.problem("Couldn't start listening for computers: ${e.optString("text")}.") }
+                if (handle == 0L) {
+                    problemShown = true
+                    waiting.problem("Couldn't start listening for computers: ${e.optString("text")}.")
+                } else {
+                    said = e.optString("text") to android.os.SystemClock.uptimeMillis()
+                    if (!showing) showWaiting(pin)
+                }
             }
             "started" -> {
+                said = null
+                // The settings close: the picture has the screen and the remote.
+                dialog?.dismiss()
+                dialog = null
                 // A cast shows even when another app is in front (a film from Cinema, the home screen).
                 startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT))
                 waiting.visibility = View.GONE
@@ -311,7 +338,7 @@ class MainActivity : Activity(), OdpListener {
             }
             "renamed" -> {
                 waiting.name(e.getString("name"))
-                if (!showing) showWaiting(null)
+                if (!showing) showWaiting(pin)
                 advertise(e.getString("name"))
             }
             "cinema.open" -> {
@@ -596,7 +623,7 @@ class MainActivity : Activity(), OdpListener {
     private fun openSettings() {
         if (handle == 0L || showing) return
         val roomItem = if (room) "Stop being a meeting room's screen" else "Make this a meeting room's screen"
-        android.app.AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
+        dialog = android.app.AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
             .setTitle("This screen")
             .setItems(arrayOf("Rename this screen…", roomItem)) { _, which ->
                 when (which) {
@@ -628,6 +655,7 @@ class MainActivity : Activity(), OdpListener {
             .setPositiveButton("Rename") { _, _ -> Odp.rename(handle, field.text.toString()) }
             .setNegativeButton("Cancel", null)
             .show()
+        this.dialog = dialog
         // The keyboard's done key renames too (one step with a remote).
         field.imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_DONE
         field.setOnEditorActionListener { _, action, _ ->

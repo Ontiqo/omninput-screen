@@ -60,6 +60,9 @@ struct App {
     problem: Option<(String, Instant)>,
     /// The computer showing now (its slot), and whether the decoder needs a key frame.
     showing: Option<u32>,
+    /// Every computer showing here (slot, codec), in the order they started: when the one on screen stops, the one
+    /// before it shows again.
+    started: Vec<(u32, String)>,
     drawn_rest: Option<Instant>,
     /// When someone last did something here (a button, a cast ending): the resting screen dims after a quiet spell.
     active: Instant,
@@ -189,7 +192,7 @@ impl App {
         if std::env::args().any(|a| a == "--pair") {
             receiver.pairing(true);
         }
-        Ok(App { receiver, events, video, sound, pad: pad::Pad::default(), input: Default::default(), modifiers: 0, menu: std::env::args().any(|a| a == "--menu").then_some(0), name, pin: None, address, problem: None, showing: None, drawn_rest: None, active: Instant::now(), opened: None, _announced: announced })
+        Ok(App { receiver, events, video, sound, pad: pad::Pad::default(), input: Default::default(), modifiers: 0, menu: std::env::args().any(|a| a == "--menu").then_some(0), name, pin: None, address, problem: None, showing: None, started: Vec::new(), drawn_rest: None, active: Instant::now(), opened: None, _announced: announced })
     }
 
     /// The settings menu's lines.
@@ -237,6 +240,27 @@ impl App {
         }
     }
 
+    /// Puts `slot`'s picture on screen, from its next key frame; a codec this console can't decode ends that computer's
+    /// link (it hears the cast stopped) and the resting screen says why.
+    fn show(&mut self, slot: u32, codec: &str) {
+        self.video.stop();
+        match self.video.start(codec) {
+            Ok(()) => {
+                self.showing = Some(slot);
+                self.receiver.focus(slot);
+                self.receiver.decoder_failed(slot); // starts from a key frame
+            }
+            Err(err) => {
+                log(&format!("can't decode {codec}: {err}"));
+                self.showing = None;
+                self.started.retain(|(s, _)| *s != slot);
+                self.receiver.end(slot);
+                self.problem = Some((format!("This console can't show this computer's picture ({codec})."), Instant::now()));
+                self.drawn_rest = None;
+            }
+        }
+    }
+
     /// One turn: what the receiver said, the controller, and the picture. Returns quickly.
     fn step(&mut self) {
         let mut busy = false;
@@ -254,7 +278,7 @@ impl App {
                 Event::Inputs => self.drawn_rest = None,
                 Event::Problem(p) => {
                     // A computer that tried to pair while no PIN showed: say what to do here.
-                    let p = if p.contains("not pairing") { format!("{} Press A to show a PIN, then try again.", p.trim_end_matches('.')) } else { p };
+                    let p = if p.contains("no PIN was showing") { format!("{} Press A to show a PIN, then try again.", p.trim_end_matches('.')) } else { p };
                     self.problem = Some((p, Instant::now()));
                     self.drawn_rest = None;
                 }
@@ -264,13 +288,12 @@ impl App {
                 }
                 Event::Started { slot, codec, .. } => {
                     self.problem = None;
+                    // The settings close: the picture has the screen and the controller.
+                    self.menu = None;
+                    self.started.retain(|(s, _)| *s != slot);
+                    self.started.push((slot, codec.clone()));
                     // The newest computer shows (several at once: the last to start; the TV apps split the screen).
-                    self.showing = Some(slot);
-                    self.receiver.focus(slot);
-                    match self.video.start(&codec) {
-                        Ok(()) => self.receiver.decoder_failed(slot), // starts from a key frame
-                        Err(err) => self.problem = Some((format!("This console can't show {codec}: {err}"), Instant::now())),
-                    }
+                    self.show(slot, &codec);
                 }
                 Event::Frame { slot, data, .. } if Some(slot) == self.showing => match self.video.frame(&data) {
                     Ok(true) => {}
@@ -281,11 +304,18 @@ impl App {
                         s.play(data);
                     }
                 }
-                Event::Stopped { slot, .. } if Some(slot) == self.showing => {
-                    self.active = Instant::now();
-                    self.showing = None;
-                    self.video.stop();
-                    self.drawn_rest = None;
+                Event::Stopped { slot, .. } => {
+                    self.started.retain(|(s, _)| *s != slot);
+                    if Some(slot) == self.showing {
+                        self.active = Instant::now();
+                        self.showing = None;
+                        self.video.stop();
+                        self.drawn_rest = None;
+                        // Another computer still showing here comes back on screen (it never stopped sending).
+                        if let Some((s, codec)) = self.started.last().cloned() {
+                            self.show(s, &codec);
+                        }
+                    }
                 }
                 _ => {}
             }
