@@ -38,7 +38,11 @@
   const extra = new URLSearchParams(location.search).get("computer");
   const net = ConnectOut.ConnectOut({ ip, addresses: extra ? added.concat([extra]) : added });
   let app = null;
-  const player = Player.create({ delay: (i, us) => app && app.delay(i, us), decoderFailed: (i) => app && app.decoderFailed(i) });
+  const real = Player.create({ delay: (i, us) => app && app.delay(i, us), decoderFailed: (i) => app && app.decoderFailed(i) });
+  // Checks in a browser without H.264 (Chromium's own builds): ?nopicture takes the frames without showing them.
+  const player = new URLSearchParams(location.search).has("nopicture")
+    ? Object.assign({}, real, { start: () => true, frame: () => {} })
+    : real;
   const uhd = screen.width >= 3840;
   const [w, h] = uhd ? [3840, 2160] : [1920, 1080];
   const caps = { decode: [{ codec: "h264", max_w: w, max_h: h, max_fps: 60, hw: true }], display: { w, h, refresh: [60] },
@@ -46,6 +50,8 @@
   Ui.notListed("Not listed? Add the computer by its address");
   app = Screen.App(await coreExports(), { net, ui: Ui, player, sound: Sound, storage: store }, caps, platform);
   app.start(0);
+  // Checks in a browser: ?pair shows a PIN at once (no remote to press OK with).
+  if (new URLSearchParams(location.search).has("pair")) app.pair();
 
   // The remote: OK held makes a meeting room's screen (at rest) or moves the keys to the next computer (several
   // showing); Back held in a meeting room sends the focused presenter away. A short press does what it always does.

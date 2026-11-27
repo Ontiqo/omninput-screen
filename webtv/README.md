@@ -19,7 +19,14 @@ sound, plus here:
 ./build.sh test     # the logic in Node against odp-check --out
 ```
 
-Checked 2026-11-28: the Node test, and the built page in Chromium against `odp-check --out` on 127.0.0.1 (Basic,
-Synced, Interactive, Cinema, Rooms on odp/1.3, the picture through Media Source). Still to do: LG's `webOSTV.js`
-library in the package (from LG's SDK), the .ipk, runs in each webOS year's Chromium (webOS 22: 87, 23: 94, 24: 108,
-6.x: 79) and VIDAA's (about 111), and LG's webOS TV Simulator.
+Checked 2026-11-28:
+- the Node test (also in CI), and the built page in today's Chromium against `odp-check --out` on 127.0.0.1: Basic,
+  Synced, Interactive, Cinema, Rooms on odp/1.3, the picture through Media Source;
+- the page in the Chromium each webOS year ships, headless (`node test/chromium.js <chrome.exe> <odp-check>`, with
+  Chromium's own snapshot builds 79.0.3945, 87.0.4280, 94.0.4606, 108.0.5359): no script errors; Basic, Interactive,
+  Cinema and Rooms pass on each. Synced needs the picture decoded, and Chromium's own builds have no H.264, so it is
+  checked only where H.264 plays (above, and on a TV);
+- the .ipk builds with LG's CLI (3.2.6).
+
+Still to do: LG's `webOSTV.js` in the package (from LG's SDK: without it the TV's address isn't known and only typed
+addresses find computers), LG's webOS TV Simulator, VIDAA's packaging (after Hisense's partner intake), and a TV.
