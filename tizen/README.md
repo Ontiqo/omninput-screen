@@ -105,9 +105,18 @@ Samsung certificate.
 **It listens on every network interface,** so it raises a Windows Firewall dialog: its QEMU forwards the TV's sdb
 ports (26101, 26102) from host ports base+1 and base+2 with no host address (0.0.0.0), and checks base+3 by binding
 0.0.0.0 (`init_sdb_and_vm_base_port`, `hostfwd_try_add`, `check_port_bind_listen` in `emulator-x86_64.exe`). It is
-therefore not run on Ben's PC. The Dell can run it (Windows Hypervisor Platform is on there) once the dialog is dealt
-with: an owner-made firewall rule for `emulator-x86_64.exe` (allow on Private networks, or block: either stops the
-dialog), and from a signed-in desktop session, since the emulator opens a window.
+therefore not run on Ben's PC.
+
+**It runs on the Lenovo laptop (checked 2026-11-28).** Windows Hypervisor Platform is on there; the SDK's `jdk`,
+`tools` and `platforms/tizen-10.0/tv-samsung` are copied to `C:\work\tizen-studio` (with `sdk.info` pointing there and
+the data in `C:\work\tizen-studio-data`). `em-cli create -n tv10 -p tv-samsung-10.0-x86_64` made the emulator. It must
+be started from a scheduled task (S4U logon, `cmd /c em-cli.bat launch -n tv10`): started from an SSH session it is
+killed when the session ends. A task's session shows no firewall dialog. `sdb devices` then lists `emulator-26101`
+within about a minute. The emulator has no root (`sdbd_rootperm:disabled`). Installing works as the Tizen CLI does it:
+`sdb push` to `/home/owner/share/tmp/sdk_tools/tmp/`, then `sdb shell 0 vd_appinstall OntiqoScrn <path>`. With the
+plain Tizen certificate the install is refused: `install failed[118, -12] ... Invalid certificate chain`. So the
+emulator run waits only for the Samsung certificate (step 3 below). Then the session repeats the steps above and runs
+`odp-check` through `sdb forward`.
 
 ## What needs Ben
 
