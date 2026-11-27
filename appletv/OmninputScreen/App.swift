@@ -391,6 +391,7 @@ final class ScreenController: GCEventViewController {
             // The first frame decoded is a key frame.
             odp_receiver_decoder_failed(receiver, slot)
         case "stopped":
+            waiting.wake()
             let slot = UInt32(e["slot"] as? Int ?? 0)
             guard let tile = bySlot[slot] else { return }
             slotsLock.lock()
@@ -531,7 +532,7 @@ final class ScreenController: GCEventViewController {
         odp_receiver_touch(receiver, ids.count, ids, xs, ys, states)
     }
 
-    override func touchesBegan(_ t: Set<UITouch>, with e: UIEvent?) { touches(t, e, ending: false, began: true) }
+    override func touchesBegan(_ t: Set<UITouch>, with e: UIEvent?) { waiting.wake(); touches(t, e, ending: false, began: true) }
     override func touchesMoved(_ t: Set<UITouch>, with e: UIEvent?) { touches(t, e, ending: false, began: false) }
     override func touchesEnded(_ t: Set<UITouch>, with e: UIEvent?) { touches(t, e, ending: true, began: false) }
     override func touchesCancelled(_ t: Set<UITouch>, with e: UIEvent?) { touches(t, e, ending: true, began: false) }
@@ -599,6 +600,7 @@ final class ScreenController: GCEventViewController {
     }
 
     override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
+        waiting.wake()
         checkLog("odp press \(presses.map { "\($0.type.rawValue)" }.joined(separator: ",")) showing=\(tiles.count)")
         // Several computers showing: the centre button held moves the remote to the next one (pressed, it goes to the
         // computer as usual, when it is let go).

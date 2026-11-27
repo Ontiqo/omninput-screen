@@ -31,6 +31,12 @@ final class Resting: UIView {
     private var stepTwoText = ""
     private var footerText = ""
     private var timer: Timer?
+    /// Against burn-in: a shade over everything after a quiet spell, and when someone last did something here.
+    private let shade = UIView()
+    private var quietSince = Date()
+    private var drift: (CGFloat, CGFloat) = (0, 0)
+    /// The drift's places, in the 1280 x 720 layout's units (as the Xbox and Google TV apps').
+    private static let places: [(CGFloat, CGFloat)] = [(0, 0), (10, 4), (14, -6), (4, -12), (-8, -10), (-14, 0), (-10, 10), (2, 12)]
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -65,6 +71,10 @@ final class Resting: UIView {
         problem.textColor = UIColor(red: 1, green: 0.71, blue: 0.66, alpha: 1)
         problem.isHidden = true
         pin.isHidden = true
+        shade.backgroundColor = UIColor(white: 0, alpha: 0.55)
+        shade.isHidden = true
+        shade.isUserInteractionEnabled = false
+        addSubview(shade)
         tick()
         timer = Timer.scheduledTimer(withTimeInterval: 15, repeats: true) { [weak self] _ in self?.tick() }
         show(pin: nil, address: "")
@@ -126,6 +136,28 @@ final class Resting: UIView {
         let f = DateFormatter()
         f.timeStyle = .short
         clock.text = f.string(from: Date())
+        // Against burn-in (a resting screen can stay up for hours): everything over the background moves to a new
+        // place each minute, and after ten quiet minutes the screen dims, still readable.
+        let k = bounds.width / 1280
+        drift = Resting.places[Int(Date().timeIntervalSince1970 / 60) % Resting.places.count]
+        let move = CGAffineTransform(translationX: drift.0 * k, y: drift.1 * k)
+        for v in subviews where v !== shade { v.transform = move }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        placeMark(k)
+        CATransaction.commit()
+        shade.isHidden = Date().timeIntervalSince(quietSince) < 600
+    }
+
+    /// The mark at its place (72, 56 in the layout, 40 square), drifted with the rest.
+    private func placeMark(_ k: CGFloat) {
+        mark.setAffineTransform(CGAffineTransform(translationX: (72 + drift.0) * k, y: (56 + drift.1) * k).scaledBy(x: 40 * k / 24, y: 40 * k / 24))
+    }
+
+    /// Someone did something here (a press, a touch, a computer stopped showing): bright again.
+    func wake() {
+        quietSince = Date()
+        shade.isHidden = true
     }
 
     override func layoutSubviews() {
@@ -133,10 +165,12 @@ final class Resting: UIView {
         let k = bounds.width / 1280
         func font(_ size: CGFloat, _ weight: UIFont.Weight = .regular) -> UIFont { .systemFont(ofSize: size * k, weight: weight) }
         let w = bounds.width, h = bounds.height
+        shade.frame = bounds
+        bringSubviewToFront(shade)
         glows[0].frame = CGRect(x: w * 0.18 - w * 0.6, y: h * 0.2 - w * 0.6, width: w * 1.2, height: w * 1.2)
         glows[1].frame = CGRect(x: w * 0.85 - w * 0.65, y: h * 0.9 - w * 0.65, width: w * 1.3, height: w * 1.3)
         CATransaction.begin(); CATransaction.setDisableActions(true)
-        mark.setAffineTransform(CGAffineTransform(translationX: 72 * k, y: 56 * k).scaledBy(x: 40 * k / 24, y: 40 * k / 24))
+        placeMark(k)
         CATransaction.commit()
         brand.font = font(26, .semibold)
         brand.frame = CGRect(x: 126 * k, y: 56 * k, width: 400 * k, height: 40 * k)
