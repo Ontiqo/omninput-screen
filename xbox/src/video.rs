@@ -68,8 +68,13 @@ impl Video {
             MFStartup(MF_VERSION, MFSTARTUP_FULL).map_err(e("Media Foundation"))?;
             let mut device = None;
             let mut context = None;
-            D3D11CreateDevice(None, D3D_DRIVER_TYPE_HARDWARE, HMODULE::default(), D3D11_CREATE_DEVICE_BGRA_SUPPORT | D3D11_CREATE_DEVICE_VIDEO_SUPPORT, None, D3D11_SDK_VERSION, Some(&mut device), None, Some(&mut context))
+            // Acting as an original Xbox One (checks): apps there get Direct3D 11 at feature level 10_0.
+            let one_levels = [windows::Win32::Graphics::Direct3D::D3D_FEATURE_LEVEL_10_0];
+            let levels = crate::as_xbox_one().then_some(&one_levels[..]);
+            let mut reached = windows::Win32::Graphics::Direct3D::D3D_FEATURE_LEVEL::default();
+            D3D11CreateDevice(None, D3D_DRIVER_TYPE_HARDWARE, HMODULE::default(), D3D11_CREATE_DEVICE_BGRA_SUPPORT | D3D11_CREATE_DEVICE_VIDEO_SUPPORT, levels, D3D11_SDK_VERSION, Some(&mut device), Some(&mut reached), Some(&mut context))
                 .map_err(e("Direct3D"))?;
+            crate::log(&format!("Direct3D feature level {:#x}", reached.0));
             let (device, context): (ID3D11Device, ID3D11DeviceContext) = (device.ok_or("no device")?, context.ok_or("no context")?);
             // The decoder works on its own thread with the same device.
             if let Ok(mt) = device.cast::<ID3D11Multithread>() {
@@ -454,9 +459,42 @@ pub fn decodes_av1() -> bool {
     av1_decoder().is_some()
 }
 
-/// Whether this device decodes HEVC (Xbox One S, One X and Series do; others may lack the decoder).
-pub fn decodes_hevc() -> bool {
-    unsafe { windows::Win32::System::Com::CoCreateInstance::<_, IMFTransform>(&CLSID_MSH265DecoderMFT, None, windows::Win32::System::Com::CLSCTX_INPROC_SERVER).is_ok() }
+/// Whether this device decodes HEVC in hardware (Xbox One S, One X and Series do; an original Xbox One doesn't, though
+/// Windows' software decoder may still be there: offering that would invite a stream the console can't keep up with).
+pub fn decodes_hevc(video: &Video) -> bool {
+    if crate::as_xbox_one() {
+        return false;
+    }
+    let hardware = video.hardware_decodes(&D3D11_DECODER_PROFILE_HEVC_VLD_MAIN, 1920, 1080);
+    let decoder = unsafe { windows::Win32::System::Com::CoCreateInstance::<_, IMFTransform>(&CLSID_MSH265DecoderMFT, None, windows::Win32::System::Com::CLSCTX_INPROC_SERVER) };
+    crate::log(&format!("HEVC: hardware profile {hardware}, decoder {}", match &decoder { Ok(_) => "present".to_string(), Err(e) => format!("missing ({e})") }));
+    hardware && decoder.is_ok()
+}
+
+impl Video {
+    /// Whether the graphics hardware decodes `profile` at `w` x `h` into NV12 (the decoder's own word, not a guess).
+    pub fn hardware_decodes(&self, profile: &windows::core::GUID, w: u32, h: u32) -> bool {
+        let Some((vd, _)) = &self.video else { return false };
+        unsafe {
+            let count = vd.GetVideoDecoderProfileCount();
+            let listed = (0..count).any(|i| vd.GetVideoDecoderProfile(i).is_ok_and(|g| g == *profile));
+            if !listed {
+                return false;
+            }
+            let desc = D3D11_VIDEO_DECODER_DESC { Guid: *profile, SampleWidth: w, SampleHeight: h, OutputFormat: DXGI_FORMAT_NV12 };
+            vd.GetVideoDecoderConfigCount(&desc).is_ok_and(|n| n > 0)
+        }
+    }
+
+    /// The largest picture to ask computers for with `profile`: 4K where the hardware takes it (and this isn't acting as
+    /// an original Xbox One), else 1080p.
+    pub fn largest(&self, profile: &windows::core::GUID) -> (u32, u32) {
+        if !crate::as_xbox_one() && self.hardware_decodes(profile, 3840, 2160) {
+            (3840, 2160)
+        } else {
+            (1920, 1080)
+        }
+    }
 }
 
 /// Media Foundation's decoder for the stream, giving Direct3D textures.

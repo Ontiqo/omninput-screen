@@ -27,6 +27,19 @@ fn drift() -> (f32, f32) {
     PLACES[(minute % 8) as usize]
 }
 
+/// Acting as an original Xbox One (checks on a Series X or a PC): `--as-xbox-one`, or a file named `as-xbox-one` in the
+/// app's LocalState folder (a console app takes no arguments): no HEVC or AV1, 1080p at most, Direct3D feature level 10_0.
+pub fn as_xbox_one() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| {
+        std::env::args().any(|a| a == "--as-xbox-one")
+            || windows::Storage::ApplicationData::Current()
+                .and_then(|d| d.LocalFolder())
+                .and_then(|f| f.Path())
+                .is_ok_and(|p| std::path::Path::new(&p.to_string()).join("as-xbox-one").exists())
+    })
+}
+
 /// A line in the app's own log (LocalState\omninput-screen.log on the console, read through Device Portal), or on
 /// standard error in a desktop window.
 pub fn log(line: &str) {
@@ -134,13 +147,18 @@ impl App {
             video.save_rest = Some(format!("{prefix}-rest.bmp").into());
             video.save_show = Some(format!("{prefix}-show.bmp").into());
         }
-        let mut decode = vec![odp::control::Decode { codec: "h264".into(), max_w: 3840, max_h: 2160, max_fps: 60, hw: true }];
-        if video::decodes_hevc() {
-            decode.push(odp::control::Decode { codec: "hevc".into(), max_w: 3840, max_h: 2160, max_fps: 60, hw: true });
+        // What this console decodes in hardware, and how big (an original Xbox One: H.264 at 1080p only).
+        use windows::Win32::Graphics::Direct3D11::{D3D11_DECODER_PROFILE_H264_VLD_NOFGT, D3D11_DECODER_PROFILE_HEVC_VLD_MAIN};
+        let (hw, hh) = video.largest(&D3D11_DECODER_PROFILE_H264_VLD_NOFGT);
+        let mut decode = vec![odp::control::Decode { codec: "h264".into(), max_w: hw, max_h: hh, max_fps: 60, hw: true }];
+        if video::decodes_hevc(&video) {
+            let (w, h) = video.largest(&D3D11_DECODER_PROFILE_HEVC_VLD_MAIN);
+            decode.push(odp::control::Decode { codec: "hevc".into(), max_w: w, max_h: h, max_fps: 60, hw: true });
         }
-        if video::decodes_av1() {
+        if !as_xbox_one() && video::decodes_av1() {
             decode.push(odp::control::Decode { codec: "av1".into(), max_w: 3840, max_h: 2160, max_fps: 60, hw: true });
         }
+        log(&format!("decodes: {}", decode.iter().map(|d| format!("{} {}x{}", d.codec, d.max_w, d.max_h)).collect::<Vec<_>>().join(", ")));
         let caps = odp::control::Caps {
             decode,
             display: Some(odp::control::Display { w: video.size.0, h: video.size.1, refresh: vec![60], ..Default::default() }),
