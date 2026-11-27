@@ -180,7 +180,10 @@ impl Video {
             let dest = RECT { left: (sw as i32 - dw) / 2, top: (sh as i32 - dh) / 2, right: (sw as i32 + dw) / 2, bottom: (sh as i32 + dh) / 2 };
             let black = D3D11_VIDEO_COLOR { Anonymous: D3D11_VIDEO_COLOR_0 { RGBA: D3D11_VIDEO_COLOR_RGBA { R: 0.0, G: 0.0, B: 0.0, A: 1.0 } } };
             video_context.VideoProcessorSetOutputBackgroundColor(vp, false, &black);
-            video_context.VideoProcessorSetOutputTargetRect(vp, true, Some(&dest));
+            // The whole screen is the output (the bars filled black) and the picture goes in its place: with the output
+            // limited to the picture, the bars kept the resting screen's words (seen on an Xbox with a 21:9 desktop).
+            video_context.VideoProcessorSetOutputTargetRect(vp, false, None);
+            video_context.VideoProcessorSetStreamDestRect(vp, 0, true, Some(&dest));
             let stream = D3D11_VIDEO_PROCESSOR_STREAM { Enable: true.into(), pInputSurface: std::mem::ManuallyDrop::new(input), ..Default::default() };
             let r = video_context.VideoProcessorBlt(vp, output.as_ref().ok_or("no output view")?, 0, &[stream]);
             r.map_err(e("video processor"))?;
@@ -399,6 +402,22 @@ fn av1_decoder() -> Option<IMFTransform> {
 
 /// Whether this device decodes AV1 (offered to computers only then).
 pub fn decodes_av1() -> bool {
+    // What the system lists for AV1, by kind (synchronous, asynchronous hardware), for the app's log.
+    unsafe {
+        let input = MFT_REGISTER_TYPE_INFO { guidMajorType: MFMediaType_Video, guidSubtype: MFVideoFormat_AV1 };
+        for (what, flags) in [("sync", MFT_ENUM_FLAG_SYNCMFT | MFT_ENUM_FLAG_LOCALMFT), ("hardware", MFT_ENUM_FLAG_HARDWARE | MFT_ENUM_FLAG_ASYNCMFT), ("all", MFT_ENUM_FLAG_ALL)] {
+            let mut list: *mut Option<IMFActivate> = std::ptr::null_mut();
+            let mut count = 0u32;
+            let ok = MFTEnumEx(MFT_CATEGORY_VIDEO_DECODER, flags, Some(&input), None, &mut list, &mut count).is_ok();
+            if !list.is_null() {
+                for i in 0..count as usize {
+                    drop((*list.add(i)).take());
+                }
+                windows::Win32::System::Com::CoTaskMemFree(Some(list as *const _));
+            }
+            crate::log(&format!("AV1 decoders ({what}): {} {count}", if ok { "found" } else { "enumeration failed," }));
+        }
+    }
     av1_decoder().is_some()
 }
 
@@ -430,7 +449,9 @@ impl Decoder {
             input.SetGUID(&MF_MT_SUBTYPE, &subtype).map_err(e("media type"))?;
             // A size to start from (the stream's own follows as a stream change): AV1's decoder offers no output
             // type without one.
-            if codec == "av1" {
+            // The console's HEVC decoder too ("decoder output: the requested attribute was not found", Xbox Series X,
+            // 2026-11-27).
+            if codec == "av1" || codec == "hevc" {
                 let _ = input.SetUINT64(&MF_MT_FRAME_SIZE, (1920u64 << 32) | 1080);
             }
             mft.SetInputType(0, &input, 0).map_err(e("decoder input"))?;
