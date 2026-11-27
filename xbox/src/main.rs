@@ -230,7 +230,18 @@ impl App {
                         let _ = std::fs::write(data_dir().join("room"), if on { "on" } else { "off" });
                     }
                     i if i <= inputs.len() => {
-                        self.receiver.switch_input(&inputs[i - 1].0);
+                        // Said on the resting screen for a minute: the monitor stays here when the computer can't be
+                        // reached, and a request the computer took but didn't carry out shouldn't look like nothing.
+                        let (id, input) = &inputs[i - 1];
+                        let owner = self.receiver.input_owner(id);
+                        let line = match (self.receiver.switch_input(id), owner) {
+                            (true, Some(o)) => format!("Asked {o} to switch to {input}. Still here? Check Omninput on {o}."),
+                            (true, None) => format!("Asked for the switch to {input}."),
+                            (false, Some(o)) => format!("Couldn't reach {o} to switch to {input}."),
+                            (false, None) => format!("Couldn't reach the computer that switches to {input}."),
+                        };
+                        log(&line);
+                        self.problem = Some((line, Instant::now()));
                         self.menu = None;
                     }
                     _ => self.menu = None,
