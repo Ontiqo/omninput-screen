@@ -38,6 +38,8 @@ pub struct Video {
     family: Vec<u16>,
     /// The swap chain's size.
     pub size: (u32, u32),
+    /// Where the picture shown sits in the window (0..1: left, top, width, height), for the mouse.
+    pub picture: (f32, f32, f32, f32),
     decoder: Option<Decoder>,
     processor: Option<(ID3D11VideoProcessorEnumerator, ID3D11VideoProcessor, (u32, u32))>,
     /// Checks (--save): the next resting screen and the next picture shown, written as BMP files.
@@ -112,7 +114,7 @@ impl Video {
             let write: IDWriteFactory = DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED).map_err(e("DirectWrite"))?;
             let (family, fonts) = font_family(&write);
             crate::log(&format!("fonts: {fonts}; text in {}", String::from_utf16_lossy(&family[..family.len().saturating_sub(1)])));
-            Ok(Video { save_rest: None, save_show: None, _device: device, _context: context, video, swap, manager, d2d, write, family, size: (sd.Width, sd.Height), decoder: None, processor: None })
+            Ok(Video { save_rest: None, save_show: None, _device: device, _context: context, video, swap, manager, d2d, write, family, size: (sd.Width, sd.Height), picture: (0.0, 0.0, 1.0, 1.0), decoder: None, processor: None })
         }
     }
 
@@ -178,6 +180,7 @@ impl Video {
             let scale = (sw as f64 / td.Width as f64).min(sh as f64 / td.Height as f64);
             let (dw, dh) = ((td.Width as f64 * scale) as i32, (td.Height as f64 * scale) as i32);
             let dest = RECT { left: (sw as i32 - dw) / 2, top: (sh as i32 - dh) / 2, right: (sw as i32 + dw) / 2, bottom: (sh as i32 + dh) / 2 };
+            self.picture = (dest.left as f32 / sw as f32, dest.top as f32 / sh as f32, dw as f32 / sw as f32, dh as f32 / sh as f32);
             let black = D3D11_VIDEO_COLOR { Anonymous: D3D11_VIDEO_COLOR_0 { RGBA: D3D11_VIDEO_COLOR_RGBA { R: 0.0, G: 0.0, B: 0.0, A: 1.0 } } };
             video_context.VideoProcessorSetOutputBackgroundColor(vp, false, &black);
             // The whole screen is the output (the bars filled black) and the picture goes in its place: with the output

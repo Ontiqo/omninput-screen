@@ -3,10 +3,12 @@
 //!
 //! At rest it shows its name and, when A is pressed, a PIN to pair with; a computer showing is decoded on the
 //! console's video hardware (H.264, or HEVC where it has the decoder), its sound plays, and the controller's buttons
-//! go back to it as keys. A paired computer may rename the console (it is a screen nobody sits at).
+//! go back to it as keys (or as a controller, to a computer that takes them); a keyboard, a mouse or a media remote on
+//! the console works too. A paired computer may rename the console (it is a screen nobody sits at).
 #![windows_subsystem = "windows"]
 
 mod audio;
+mod input;
 mod pad;
 mod video;
 
@@ -47,6 +49,10 @@ struct App {
     video: video::Video,
     sound: Option<audio::Sound>,
     pad: pad::Pad,
+    /// The keyboard, mouse and remote (input.rs), filled by the window's events.
+    input: input::Queue,
+    /// Modifier keys held on the keyboard (odp's bits).
+    modifiers: u8,
     name: String,
     pin: Option<String>,
     address: String,
@@ -170,7 +176,7 @@ impl App {
         if std::env::args().any(|a| a == "--pair") {
             receiver.pairing(true);
         }
-        Ok(App { receiver, events, video, sound, pad: pad::Pad::default(), name, pin: None, address, problem: None, showing: None, drawn_rest: None, active: Instant::now(), opened: None, _announced: announced })
+        Ok(App { receiver, events, video, sound, pad: pad::Pad::default(), input: Default::default(), modifiers: 0, name, pin: None, address, problem: None, showing: None, drawn_rest: None, active: Instant::now(), opened: None, _announced: announced })
     }
 
     /// One turn: what the receiver said, the controller, and the picture. Returns quickly.
@@ -241,6 +247,34 @@ impl App {
                 self.receiver.key(usage, down, 0);
             } else if usage == 0x28 && down {
                 self.receiver.pairing(true);
+            }
+        }
+        // The keyboard, mouse and remote: to the computer showing; at rest, Enter or a click asks for a PIN, as A does.
+        let heard: Vec<input::Input> = std::mem::take(&mut *self.input.lock().unwrap());
+        for i in heard {
+            if self.active.elapsed() > DIM_AFTER {
+                self.drawn_rest = None;
+            }
+            self.active = Instant::now();
+            match i {
+                input::Input::Key { usage, down } => {
+                    let bit = input::modifier(usage);
+                    self.modifiers = if down { self.modifiers | bit } else { self.modifiers & !bit };
+                    if self.showing.is_some() {
+                        self.receiver.key(usage, down, self.modifiers);
+                    } else if usage == 0x28 && down {
+                        self.receiver.pairing(true);
+                    }
+                }
+                input::Input::Pointer { x, y, buttons, wheel } => {
+                    if self.showing.is_some() {
+                        if let Some((px, py)) = input::on_picture(x, y, self.video.picture) {
+                            self.receiver.pointer(px, py, buttons, wheel);
+                        }
+                    } else if buttons & odp::input::buttons::LEFT != 0 {
+                        self.receiver.pairing(true);
+                    }
+                }
             }
         }
         // Nothing paired yet (first use): a PIN shows by itself, a new one when it runs out (no need to press A first).
@@ -324,6 +358,9 @@ mod core_app {
                     return Ok(());
                 }
             };
+            if let Err(e) = crate::input::attach(&window, &app.input) {
+                crate::log(&format!("keyboard and mouse: {e}"));
+            }
             loop {
                 dispatcher.ProcessEvents(CoreProcessEventsOption::ProcessAllIfPresent)?;
                 if !window.Visible().unwrap_or(true) && window.Bounds().map(|b| b.Width == 0.0).unwrap_or(false) {
