@@ -457,7 +457,7 @@ impl Screen {
 
     /// Who shows now, to each owner watching (room.presenters).
     fn tell_presenters(&mut self, now_ms: f64) {
-        let list: Vec<odp::control::Presenter> = self.showing.iter().map(|(c, h)| odp::control::Presenter { slot: *c, name: h.clone() }).collect();
+        let list: Vec<odp::control::Presenter> = self.showing.iter().map(|(c, h)| odp::control::Presenter { slot: *c, name: h.clone(), id: None }).collect();
         let watchers: Vec<u32> = self.links.iter().filter(|l| l.watching).map(|l| l.conn).collect();
         for w in watchers {
             let m = odp::control::Message::RoomPresenters { list: list.clone() };
