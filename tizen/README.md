@@ -114,9 +114,17 @@ be started from a scheduled task (S4U logon, `cmd /c em-cli.bat launch -n tv10`)
 killed when the session ends. A task's session shows no firewall dialog. `sdb devices` then lists `emulator-26101`
 within about a minute. The emulator has no root (`sdbd_rootperm:disabled`). Installing works as the Tizen CLI does it:
 `sdb push` to `/home/owner/share/tmp/sdk_tools/tmp/`, then `sdb shell 0 vd_appinstall OntiqoScrn <path>`. With the
-plain Tizen certificate the install is refused: `install failed[118, -12] ... Invalid certificate chain`. So the
-emulator run waits only for the Samsung certificate (step 3 below). Then the session repeats the steps above and runs
-`odp-check` through `sdb forward`.
+plain Tizen certificate the install is refused: `install failed[118, -12] ... Invalid certificate chain`. 
+
+**With the Samsung certificate (profile `omninput`, 2026-11-28) it installs and runs:** `install completed`; the app
+starts (Tizen 10.0, Chromium 130, `tizentvwasm` with `SocketsHostBindings`), shows the resting screen, and OK gives a
+PIN. Run it with `sdb shell 0 debug OntiqoScrn.OmninputScreen` (prints the inspector's port), `sdb forward` that port
+and TCP 54330, then the DevTools protocol for keys and the PIN, as `test/chromium.js` does. **But the emulator's sockets
+refuse it:** `socket(AF_INET, SOCK_STREAM)` in the networking thread fails with EAFNOSUPPORT, so the screen says
+"Couldn't start listening for computers: … (Address family not supported by protocol)" and pairing can't start.
+Samsung's documents don't say whether the emulator supports the Sockets Extension; the same build hasn't been tried on
+a real TV yet. Next: a real Samsung TV (Samsung's Remote Test Lab has them), which says whether this is the emulator or
+the app.
 
 ## What needs Ben
 
