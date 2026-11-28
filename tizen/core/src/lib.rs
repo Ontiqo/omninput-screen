@@ -129,6 +129,8 @@ impl Screen {
     /// player. Past it, a computer that starts showing takes over from the one showing longest.
     pub fn set_tiles(&mut self, n: usize) {
         self.tiles = n.clamp(1, MAX_TILES);
+        // Said in the next hello (ODP 1.5 caps.streams): more computers than this get combined into one picture.
+        self.caps.streams = self.tiles as u8;
         while self.showing.len() > self.tiles {
             let (oldest, _) = self.showing[0].clone();
             self.take_off(oldest);
@@ -686,6 +688,16 @@ mod tests {
         assert!(matches!(link.recv().unwrap(), Some(Message::SessionOk { .. })));
         let (mut sealer, _) = link.session.channel_keys(Channel::Media).open(Channel::Media);
         odp::media::Packetizer::new(odp::media::Kind::Video, 0).frame(&[0, 0, 0, 1, 0x65, 1, 2, 3], 1, true, &mut sealer)
+    }
+
+    #[test]
+    fn a_tv_that_refused_a_player_says_how_many_it_plays() {
+        let mut s = Screen::new("TV", caps(), Some([7; 32]));
+        assert_eq!(s.caps.streams, 0, "not said until the TV refuses one");
+        s.set_tiles(1);
+        assert_eq!(s.caps.streams, 1);
+        s.set_tiles(9);
+        assert_eq!(s.caps.streams, MAX_TILES as u8);
     }
 
     #[test]

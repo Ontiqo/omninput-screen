@@ -212,6 +212,7 @@
             if (!ok && tiles.length) {
               const n = tiles.length;
               core.setTiles(n);
+              storage.set("screen.streams", String(n));
               index = freeIndex();
               ok = index >= 0 && player.start(index, codec, e.w, e.h);
               if (ok) say(n === 1 ? "This TV shows one computer at a time, so " + e.host + " took over." : "This TV shows " + n + " computers at a time, so " + e.host + " took the place of the one that showed longest.");
@@ -289,6 +290,9 @@
         ui.name(name);
         const secret = storage.get("screen.secret");
         core.start(name, caps, secret ? b64decode(secret) : new Uint8Array(0), storage.get("screen.known") || "[]");
+        // How many pictures this TV plays at once, learnt when it last refused a player (said in the hello).
+        const streams = parseInt(storage.get("screen.streams") || "0", 10);
+        if (streams > 0) core.setTiles(streams);
         net.start(handlers);
         if (storage.get("screen.room") === "on") core.room(true);
         setInterval(() => core.tick(), 1000);
