@@ -171,3 +171,18 @@ no game controllers (the remote only); the delay it reports runs from capture to
 Cinema is answered as not playable here (a web app can't play another service's protected title).
 
 Licence: Mozilla Public License 2.0 (../LICENSE); the Omninput name and logo: ../TRADEMARKS.md.
+
+### Research on both Samsung blockers (2026-11-28)
+
+- **Remote Test Lab, SDB does nothing:** Samsung's SDB guide has this exact case ("Terminals are not showing up when
+  the SDB button is clicked"): in `%LOCALAPPDATA%\sdbproxy\proxy.json` set `"proxy_server": ""` and
+  `"manual_setting": true`. Its supported list names Windows 10 64-bit, not 11. Once SDB connects, the TV shows in
+  Device Manager and a .wgt installs from there (one forum user's install on a 2024 TV never appeared on screen;
+  unsolved). The distributor certificate needs that TV's DUID. Support: rtl.support@samsung.com.
+- **EAFNOSUPPORT from socket():** nothing official explains it or says whether the emulator supports the Sockets
+  Extension. Leads from other projects' notes (xbmc `docs/wasm/SOCKETS.md`, OpenIPTV `docs/testing.md`,
+  kick-tv-tizen `experiments/tv-lan`): `SocketsManager` exists only in workers; Emscripten proxies socket syscalls to
+  the main thread by default, where only `SocketsHostBindings` exists; the Tizen socket library is linked only with
+  the filesystem on; the runtime returns Linux errno values. kick-tv-tizen ran a TCP listener on a 2021 TV built with
+  `-s ENVIRONMENT_MAY_BE_TIZEN -s SOCKET_HOST_BINDINGS=0 -s ENVIRONMENT=worker`. Next checks: whether our
+  `socket()` runs in the networking thread or is proxied to the main thread, and a build with those flags.
