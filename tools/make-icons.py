@@ -1,4 +1,4 @@
-"""Omninput Screen's icons on every platform from Omninput's own app icon (Ben, 2026-11-27: the screen apps use the
+"""Omninput Screen's icons on every platform from Omninput's own app icon (the screen apps use the
 Omninput icon, the teal-to-blue tile with the white screen, for consistency). The artwork is the Ontiqo design
 system's (../ontiqo-company/house/icons/omninput*.svg); this only renders and places it.
 

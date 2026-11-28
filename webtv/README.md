@@ -28,7 +28,7 @@ Checked 2026-11-28:
   checked only where H.264 plays (above, and on a TV);
 - the .ipk builds with LG's CLI (3.2.6);
 - **in LG's own webOS TV Simulators** (LG's TV browser and webOS services: `PalmSystem`, `webOS`, the TV's user agent;
-  `node test/webos-sim.js <Simulator.exe> <app folder> <odp-check>`, run on the Lenovo laptop over SSH): webOS 6
+  `node test/webos-sim.js <Simulator.exe> <app folder> <odp-check>`): webOS 6
   (Chrome 79), 22 (87), 23 (94), 24 (108), 25 (120) and 26 (120) all pass Basic, Synced, Interactive, Cinema and Rooms
   on odp/1.3, the picture through Media Source with H.264. The Simulator takes the app folder first, then launch
   parameters as JSON (which reach the app as `PalmSystem.launchParams`), then Chromium switches.
