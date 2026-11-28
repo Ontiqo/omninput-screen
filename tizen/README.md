@@ -132,7 +132,10 @@ Video, Audio Out, SDB, Reboot) in a pop-up, framed from s-tomato.co.kr. Installi
 Samsung's `sdbproxy` (the "RTL TV Tools" extension: `sdbproxy.exe create_sdb_proxy "<sdbproxy:… link>"`, registered as
 the `sdbproxy:` URL handler; on the laptop at `C:/work/tizen-studio/tools/sdbproxy`). Pressing SDB → Confirm in the
 client gave no `sdbproxy:` link at all (a capture-only handler on this PC received nothing, and Chrome showed no
-prompt), so the session ended without SDB. Still to try: the full RTL TV Tools install through Tizen Studio's Package
+prompt), so the session ended without SDB. Then installed as Samsung's `install.BAT` does (Package Manager refuses a local repository file: it wants a URL):
+`sdbproxy.exe` and `sdb.exe` in `%LOCALAPPDATA%\sdbproxy`, the `sdbproxy:` handler under `HKCU\Software\Classes\sdbproxy`
+(left in place on this PC for the next try). Ben pressed SDB → Confirm himself in a fresh session: still nothing, no
+prompt from Chrome. Still to try: the full RTL TV Tools install through Tizen Studio's Package
 Manager on the machine running the browser, then SDB from a session opened by hand (the client refuses a second copy
 of its frame: `duplicated_access_fail`). The distributor certificate will also need that TV's DUID (`sdb shell 0
 getduid` once connected), which means a new distributor certificate in Certificate Manager (Ben's Samsung sign-in).
