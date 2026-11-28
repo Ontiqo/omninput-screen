@@ -182,6 +182,8 @@ impl App {
             controllers: 4,
             // The monitor's other inputs, listed by a computer on the same monitor, to switch to (ODP 1.2).
             inputs: true,
+            // One computer's picture at a time (ODP 1.5): more computers than that get combined into one by one of them.
+            streams: 1,
             ..Default::default()
         };
         let (tx, events) = mpsc::channel();

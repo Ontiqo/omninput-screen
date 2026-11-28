@@ -213,6 +213,9 @@ final class ScreenController: GCEventViewController {
             "cinema": ["fairplay"],
             // Game controllers go as controllers to a computer that takes them (ODP 1.1), else as presses (keys).
             "controllers": 4,
+            // Pictures it plays side by side at once (ODP 1.5): four on the 4K models, two on the others (Apple TV HD: an
+            // estimate, not yet measured); more computers than that get combined into one by one of them.
+            "streams": uhd ? 4 : 2,
         ]
         let capsJson = String(data: (try? JSONSerialization.data(withJSONObject: caps)) ?? Data(), encoding: .utf8) ?? "{}"
         let ctx = Unmanaged.passUnretained(self).toOpaque()
