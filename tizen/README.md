@@ -126,6 +126,17 @@ Samsung's documents don't say whether the emulator supports the Sockets Extensio
 a real TV yet. Next: a real Samsung TV (Samsung's Remote Test Lab has them), which says whether this is the emulator or
 the app.
 
+**Samsung's Remote Test Lab (tried 2026-11-28, account signed in on this PC's Chrome):** real TVs from 2019 to 2026
+(Tizen 9.0 on the 2025 QN55QN80F), 20 free credits, 2 per 30 minutes; a booking opens a web client (screen, remote,
+Video, Audio Out, SDB, Reboot) in a pop-up, framed from s-tomato.co.kr. Installing our app needs SDB, which goes through
+Samsung's `sdbproxy` (the "RTL TV Tools" extension: `sdbproxy.exe create_sdb_proxy "<sdbproxy:… link>"`, registered as
+the `sdbproxy:` URL handler; on the laptop at `C:\work	izen-studio	ools\sdbproxy`). Pressing SDB → Confirm in the
+client gave no `sdbproxy:` link at all (a capture-only handler on this PC received nothing, and Chrome showed no
+prompt), so the session ended without SDB. Still to try: the full RTL TV Tools install through Tizen Studio's Package
+Manager on the machine running the browser, then SDB from a session opened by hand (the client refuses a second copy
+of its frame: `duplicated_access_fail`). The distributor certificate will also need that TV's DUID (`sdb shell 0
+getduid` once connected), which means a new distributor certificate in Certificate Manager (Ben's Samsung sign-in).
+
 ## What needs Ben
 
 Installed on his PC (per user, no admin), under `C:\Users\ben\tizen-studio`: Tizen Studio 6.1 with its IDE, the TV
