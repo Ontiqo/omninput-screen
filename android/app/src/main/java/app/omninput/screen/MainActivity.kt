@@ -256,11 +256,19 @@ class MainActivity : Activity(), OdpListener {
             val maxH = minOf(caps?.supportedHeights?.upper ?: 1080, 2160)
             decode.put(JSONObject().put("codec", name).put("max_w", maxW).put("max_h", maxH).put("max_fps", 60).put("hw", hw || name == "h264"))
         }
+        // How many pictures it plays at once (ODP 1.5 caps.streams): the H.264 decoders' own limit on instances, those in
+        // hardware first (cheap sticks often allow one or two); more than four is said as four. A computer more than this
+        // has its picture combined with the others' by one of them.
+        val avc = android.media.MediaCodecList(android.media.MediaCodecList.REGULAR_CODECS).codecInfos
+            .filter { !it.isEncoder && it.supportedTypes.any { t -> t.equals("video/avc", true) } }
+        val avcHw = avc.filter { if (android.os.Build.VERSION.SDK_INT >= 29) it.isHardwareAccelerated else !it.name.startsWith("OMX.google.") && !it.name.startsWith("c2.android.") }
+        val streams = (avcHw.ifEmpty { avc }).maxOfOrNull { runCatching { it.getCapabilitiesForType("video/avc").maxSupportedInstances }.getOrDefault(1) }?.coerceIn(1, 4) ?: 1
         val cinema = JSONArray()
         val widevine = UUID(-0x121074568629b532L, -0x5c37d8232ae2de13L)
         if (MediaDrm.isCryptoSchemeSupported(widevine)) cinema.put("widevine")
         return JSONObject()
             .put("decode", decode)
+            .put("streams", streams)
             .put("display", JSONObject().put("w", dm.widthPixels).put("h", dm.heightPixels).put("refresh", JSONArray().put(refreshRate())))
             .put("audio_channels", 2)
             .put("keyboard", true)
