@@ -130,7 +130,7 @@ the app.
 (Tizen 9.0 on the 2025 QN55QN80F), 20 free credits, 2 per 30 minutes; a booking opens a web client (screen, remote,
 Video, Audio Out, SDB, Reboot) in a pop-up, framed from s-tomato.co.kr. Installing our app needs SDB, which goes through
 Samsung's `sdbproxy` (the "RTL TV Tools" extension: `sdbproxy.exe create_sdb_proxy "<sdbproxy:… link>"`, registered as
-the `sdbproxy:` URL handler; on the laptop at `C:\work	izen-studio	ools\sdbproxy`). Pressing SDB → Confirm in the
+the `sdbproxy:` URL handler; on the laptop at `C:/work/tizen-studio/tools/sdbproxy`). Pressing SDB → Confirm in the
 client gave no `sdbproxy:` link at all (a capture-only handler on this PC received nothing, and Chrome showed no
 prompt), so the session ended without SDB. Still to try: the full RTL TV Tools install through Tizen Studio's Package
 Manager on the machine running the browser, then SDB from a session opened by hand (the client refuses a second copy
