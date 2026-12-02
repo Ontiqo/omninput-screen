@@ -79,6 +79,11 @@ sudo systemd-nspawn -q -D "$mnt" --resolv-conf=replace-uplink --pipe /bin/bash -
   # Cinema plays protected titles in Chromium; on the Pi its Widevine comes from the Raspberry Pi archive.
   apt-get install -y -qq --no-install-recommends libwidevinecdm0 >/dev/null 2>&1 || true
   systemctl enable seatd.service >/dev/null 2>&1 || true
+  # The resting screen and every picture come from the casting helper beside the engine: without it the screen
+  # would stay black with nothing to say why, so no image is made without it.
+  helper=$(dpkg -L omninput | grep -m1 -E "/omninput-cast$" || true)
+  [ -n "$helper" ] && [ -x "$helper" ] || { echo "the omninput package has no casting helper (omninput-cast): no kiosk image" >&2; exit 1; }
+  gst-inspect-1.0 compositor >/dev/null && gst-inspect-1.0 h264parse >/dev/null || { echo "GStreamer lacks what the resting screen draws with" >&2; exit 1; }
   # Nobody answers questions at a kiosk: no first-boot setup on the console (Debian 13 asks for a root password).
   systemctl mask systemd-firstboot.service >/dev/null 2>&1 || true
   # The engine runs as its own user, which may use the display, the input devices and the sound.
