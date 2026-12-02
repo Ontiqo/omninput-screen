@@ -1,0 +1,25 @@
+# This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0.
+# If a copy of the MPL was not distributed with this file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+[package]
+name = "omninput-screen-vega"
+version = "1.0.0"
+edition = "2021"
+license = "MPL-2.0"
+description = "Omninput Screen for Vega OS (Fire TV): odp's reference receiver and the screen's DNS-SD announcement, as a static library for the app's Turbo Module"
+publish = false
+
+[lib]
+# Linked into the Turbo Module's shared library (vega/kepler/turbo-modules); its C interface is odp-receiver's
+# (odp_receiver_*) plus vega_* here.
+crate-type = ["staticlib", "rlib"]
+
+[dependencies]
+odp-receiver = { path = "../../../odp/receiver" }
+libc = "0.2"
+
+[profile.release]
+lto = true
+codegen-units = 1
+opt-level = 3
+panic = "abort"

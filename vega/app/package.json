@@ -1,0 +1,44 @@
+{
+  "name": "omninput-screen",
+  "version": "1.0.0",
+  "description": "Omninput Screen for Vega OS (Fire TV)",
+  "license": "MPL-2.0",
+  "private": true,
+  "scripts": {
+    "clean": "rm -rf node_modules buildinfo.json dist build",
+    "start": "react-native start",
+    "test": "jest --colors",
+    "build:release": "react-native build-vega --build-type Release",
+    "build:debug": "react-native build-vega --build-type Debug",
+    "build": "npm-run-all build:release"
+  },
+  "dependencies": {
+    "@amazon-devices/react-native-kepler": "~4.0.0",
+    "@amazon-devices/react-native-w3cmedia": "2.3.5",
+    "@omninput/vega-receiver": "file:../receiver",
+    "react": "19.2.0",
+    "react-native": "0.83.0"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "devDependencies": {
+    "@amazon-devices/kepler-cli-platform": "^0",
+    "@react-native-community/cli": "20.0.0",
+    "@react-native/babel-preset": "0.83.0",
+    "@react-native/metro-config": "0.83.0",
+    "@react-native/typescript-config": "0.83.0",
+    "@types/jest": "^29.5.14",
+    "@types/react": "^19.2.0",
+    "babel-jest": "^29.7.0",
+    "jest": "^29.7.0",
+    "npm-run-all": "^4.1.5",
+    "ts-jest": "^29.2.5",
+    "typescript": "5.8.3"
+  },
+  "kepler": {
+    "projectType": "application",
+    "appName": "OmninputScreen",
+    "targets": ["tv"]
+  }
+}

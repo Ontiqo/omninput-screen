@@ -16,6 +16,8 @@ when Omninput (or any ODP host) casts to it, and the remote's keys go back.
   address; `titan/build.sh` (titan/README.md).
 - `vizio/`: VIZIO OS (SmartCast) TVs: the webtv page with VIZIO's platform layer, served from a web address;
   `vizio/build.sh` (vizio/README.md).
+- `vega/`: Fire TV sticks with Vega OS (a React Native app): the same receiver, linked into a Vega Turbo Module (C++),
+  the picture through Vega's W3C Media; `vega/build.sh` on Ubuntu or macOS with Amazon's Vega SDK (vega/README.md).
 - `kiosk/`: a Raspberry Pi or a spare PC as a screen of its own: the image build, its services and settings, with the
   Omninput package as the component that shows (kiosk/README.md).
 
