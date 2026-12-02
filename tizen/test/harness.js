@@ -1,3 +1,6 @@
+// This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0.
+// If a copy of the MPL was not distributed with this file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
 // Runs the Samsung app's logic (app/screen.js with core.wasm) on a computer, with Node's sockets in place of the
 // TV's, all on 127.0.0.1, and checks it with odp-check (odp's conformance host): pairing with the PIN shown (after a
 // wrong PIN), coming back as a paired computer, the test picture arriving, a lost frame, a replayed packet, clock

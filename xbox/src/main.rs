@@ -1,3 +1,6 @@
+// This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0.
+// If a copy of the MPL was not distributed with this file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
 //! Omninput Screen for Xbox: the console shows computers' screens on its TV (an ODP receiver, odp-receiver). A UWP
 //! app (CoreApplication) on the console; `--window` runs the same in a desktop window, for checks on a PC.
 //!

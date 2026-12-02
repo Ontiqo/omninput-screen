@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0.
+# If a copy of the MPL was not distributed with this file, You can obtain one at https://mozilla.org/MPL/2.0/.
 # Builds Omninput Screen for Apple TV on a Mac: the ODP receiver (Rust nightly; tvOS is a tier 3 target) and the app.
 #   ./build.sh sim      the simulator (x86_64 on an Intel Mac, arm64 on Apple silicon), unsigned: build/sim/
 #   ./build.sh device   an Apple TV (arm64), signed with the Apple Development identity in the keychain and the

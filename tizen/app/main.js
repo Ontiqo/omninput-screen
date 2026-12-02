@@ -1,3 +1,6 @@
+// This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0.
+// If a copy of the MPL was not distributed with this file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
 // Starts the screen on the TV: the receiver (core.wasm), the TV's sockets and player (tv.js), the resting screen and
 // the remote.
 "use strict";

@@ -1,3 +1,6 @@
+// This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0.
+// If a copy of the MPL was not distributed with this file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
 //! A keyboard, a mouse and a media remote on the console, besides the controller: the window's key and pointer events
 //! as keys (USB HID usages) and the pointer for the computer showing, and at rest Enter or a click asks for a PIN as A
 //! does. A remote's buttons come as the controller's keys (Windows' gamepad virtual keys) with no controller behind

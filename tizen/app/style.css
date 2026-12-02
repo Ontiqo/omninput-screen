@@ -1,3 +1,6 @@
+/* This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0.
+ * If a copy of the MPL was not distributed with this file, You can obtain one at https://mozilla.org/MPL/2.0/. */
+
 /* The resting screen, as the other screen apps draw it (Android's Resting.kt, the Xbox app's video.rs): laid out
    for 1280 x 720 and scaled to the TV, so it looks the same at 1080p and 4K. */
 :root {

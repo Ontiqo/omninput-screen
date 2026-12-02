@@ -1,3 +1,6 @@
+// This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0.
+// If a copy of the MPL was not distributed with this file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
 //! Omninput Screen for Samsung TVs (Tizen): the screen's receiver, as WebAssembly. It runs odp's web receiver
 //! (`odp-web`: pairing, encryption, the shared clock, frames) once for each computer connected, over the TV's own
 //! sockets: the app listens on 54330 (or the next free port) and takes media on UDP, as every ODP screen does, so

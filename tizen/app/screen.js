@@ -1,3 +1,6 @@
+// This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0.
+// If a copy of the MPL was not distributed with this file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
 // The screen's logic, between the receiver (core.wasm: odp's web receiver for each computer, Rust) and the TV (its
 // sockets and players, its page). It knows nothing of Tizen: main.js gives it the TV's parts, and test/harness.js
 // gives it Node's, so the same code is checked against odp-check on a computer.

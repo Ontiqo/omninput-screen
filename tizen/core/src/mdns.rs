@@ -1,3 +1,6 @@
+// This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0.
+// If a copy of the MPL was not distributed with this file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
 //! The screen's DNS-SD announcement over multicast DNS (ODP L0: `_odp-receiver._tcp.local`), answered by the app
 //! itself: a Samsung TV's web app has no DNS-SD service of its own, but its sockets join 224.0.0.251:5353. Sans I/O:
 //! the app hands over each packet heard on 5353 and sends what comes back.

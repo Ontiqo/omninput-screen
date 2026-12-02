@@ -1,3 +1,6 @@
+// This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0.
+// If a copy of the MPL was not distributed with this file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
 //! The screen's DNS-SD announcement on a real network, from a Linux computer (the TV's own sockets do the same):
 //! `cargo run --example announce -- <this computer's IPv4 address> [name]`, then on another computer
 //! `avahi-browse -rt _odp-receiver._tcp` or `dns-sd -B _odp-receiver._tcp`. It answers queries for a minute.

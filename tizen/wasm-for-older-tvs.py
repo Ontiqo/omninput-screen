@@ -1,3 +1,6 @@
+# This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0.
+# If a copy of the MPL was not distributed with this file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
 """Makes the receiver's WebAssembly load on Samsung TVs from 2021 (Tizen 6.0, Chromium 76) as well as newer ones.
 
 Rust writes `call_indirect` with its table number as a five-byte LEB128 (the reference-types encoding, read by

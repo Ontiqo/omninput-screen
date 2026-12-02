@@ -1,3 +1,6 @@
+// This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0.
+// If a copy of the MPL was not distributed with this file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
 //! The controller: its buttons as keys for the computer showing (odp L6, USB HID usages), and A at rest to ask for a
 //! PIN. Polled each frame (Windows.Gaming.Input).
 

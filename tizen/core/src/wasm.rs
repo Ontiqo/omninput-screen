@@ -1,3 +1,6 @@
+// This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0.
+// If a copy of the MPL was not distributed with this file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
 //! [`Screen`] for JavaScript, as plain exports over the module's memory (no generated glue), the way odp-web does
 //! it: the app writes input with `tz_alloc`, calls a function, then reads the records `tz_out` gives (`tz_out_len`
 //! bytes): kind (u8), length (u32 LE), then

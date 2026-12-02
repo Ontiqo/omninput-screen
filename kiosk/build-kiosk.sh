@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0.
+# If a copy of the MPL was not distributed with this file, You can obtain one at https://mozilla.org/MPL/2.0/.
 # Builds a kiosk image (kiosk/README.md): Omninput as a screen of its own, which shows other computers' screens.
 #
 #   kiosk/build-kiosk.sh pi|pc OMNINPUT.deb OUT.img [--xz]

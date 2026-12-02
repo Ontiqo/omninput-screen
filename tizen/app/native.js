@@ -1,3 +1,6 @@
+// This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0.
+// If a copy of the MPL was not distributed with this file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
 // The TV's parts for screen.js: its sockets and its player, from the native module (native/screen_native.cpp, built
 // with Samsung's Emscripten into tv.js, tv.wasm and tv.worker.js), and a Media Source player where the TV has no
 // WASM Player.

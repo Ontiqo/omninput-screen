@@ -1,3 +1,6 @@
+# This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0.
+# If a copy of the MPL was not distributed with this file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
 """Draws the Apple TV app's icon and top-shelf images (appletv/OmninputScreen/Assets.xcassets) from the Omninput mark:
 a layered icon (the night background with its glows behind, the white mark in front: tvOS moves them apart for
 depth), and the top-shelf banners with the mark and the name; and the iPad and iPhone icon (AssetsIOS.xcassets: one

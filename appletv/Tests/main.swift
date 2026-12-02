@@ -1,3 +1,6 @@
+// This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0.
+// If a copy of the MPL was not distributed with this file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
 // Checks for the Apple TV (and iPad and iPhone) app's own logic, run on a Mac: ./test.sh
 // The sound playout against a model sound device, and H.264 access units split into NAL units and made into samples.
 import CoreMedia

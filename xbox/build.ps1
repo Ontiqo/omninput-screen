@@ -1,3 +1,6 @@
+# This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0.
+# If a copy of the MPL was not distributed with this file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
 # Builds Omninput Screen for Xbox as an MSIX package (x64; Xbox and any Windows 10/11 device), on Windows:
 #   ./build.ps1 [-Version 1.0.0.0] [-Store]
 # -Store: the Microsoft Store upload (Store ID 9NKZCDGHGR26): the Store's Publisher, Xbox only (Windows uses the full

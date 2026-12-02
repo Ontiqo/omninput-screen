@@ -1,3 +1,6 @@
+# This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0.
+# If a copy of the MPL was not distributed with this file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
 """Draws the Xbox app's logos and splash screen (xbox/package/Assets) from Omninput's icon (tools/make-icons.py first; formerly the iPad and iPhone icon
 (appletv/OmninputScreen/AssetsIOS.xcassets/AppIcon.appiconset/icon-1024.png): square logos at each size, the wide
 tile and the splash with the icon centred on the night background.

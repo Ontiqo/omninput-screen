@@ -1,3 +1,6 @@
+# This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0.
+# If a copy of the MPL was not distributed with this file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
 """Omninput Screen's icons on every platform from Omninput's own app icon (the screen apps use the
 Omninput icon, the teal-to-blue tile with the white screen, for consistency). The artwork is the Ontiqo design
 system's (../ontiqo-company/house/icons/omninput*.svg); this only renders and places it.

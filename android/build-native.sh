@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0.
+# If a copy of the MPL was not distributed with this file, You can obtain one at https://mozilla.org/MPL/2.0/.
 # Builds the ODP receiver (odp-receiver, Rust) for the app's three ABIs and puts it in app/src/main/jniLibs.
 # Needs the Android NDK (ANDROID_NDK_HOME, or the newest under the SDK) and the odp repository beside this one
 # (ODP_DIR to say elsewhere).

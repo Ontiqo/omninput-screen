@@ -1,3 +1,6 @@
+// This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0.
+// If a copy of the MPL was not distributed with this file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
 //! Typing a name with the console's own keyboard (renaming this screen): a text-edit context the system keyboard
 //! types into (CoreTextEditContext), shown with the input pane. The app draws what is typed; when the keyboard
 //! closes, the app asks whether to keep it, so closing the keyboard is never taken as a choice.

@@ -1,3 +1,6 @@
+# This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0.
+# If a copy of the MPL was not distributed with this file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
 """The Mac app's icon set (Mac Catalyst): the iPad icon on macOS's icon grid, a rounded square 824 of 1024 with a soft
 shadow, at every size a Mac asks for. Writes appletv/OmninputScreen/AssetsMac.xcassets (build.sh mac compiles it).
 

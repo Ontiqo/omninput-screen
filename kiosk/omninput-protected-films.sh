@@ -1,4 +1,6 @@
 #!/bin/sh
+# This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0.
+# If a copy of the MPL was not distributed with this file, You can obtain one at https://mozilla.org/MPL/2.0/.
 # Protected films on a PC kiosk (docs/KIOSK.md): when the kiosk's owner put "protected_films=yes" in omninput.txt on
 # the boot partition, Google Chrome is installed from Google's own repository, so Cinema can play protected titles
 # (Chrome carries Google's licensed Widevine; Debian's Chromium on a PC has none). Nothing of Google's is in the

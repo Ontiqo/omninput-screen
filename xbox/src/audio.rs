@@ -1,3 +1,6 @@
+// This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0.
+// If a copy of the MPL was not distributed with this file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
 //! The computer's sound (odp stream 1, 48 kHz stereo 16-bit; the receiver library has already decoded Opus) through
 //! XAudio2. Each 10 ms frame is queued as it arrives; more than 120 ms waiting and the oldest are dropped, so the
 //! sound never drifts far behind the picture.

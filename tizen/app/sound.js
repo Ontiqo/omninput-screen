@@ -1,3 +1,6 @@
+// This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0.
+// If a copy of the MPL was not distributed with this file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
 // The cast's sound: 16-bit PCM, 48 kHz stereo, 10 ms a frame, each frame played at its time on the shared clock
 // through Web Audio (as odp's web receiver plays it).
 "use strict";

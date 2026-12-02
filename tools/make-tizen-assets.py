@@ -1,3 +1,6 @@
+# This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0.
+# If a copy of the MPL was not distributed with this file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
 """The Samsung TV app's pictures (tizen/app), from the same artwork as the other screen apps:
   icon.png               the Smart Hub icon, 512 x 423: the resting screen's night background with its glows and
                          the Omninput tile in the middle

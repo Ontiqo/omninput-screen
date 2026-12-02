@@ -1,3 +1,6 @@
+// This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0.
+// If a copy of the MPL was not distributed with this file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
 // Stand-ins for Samsung's WASM Player headers (only what native/screen_native.cpp uses), for the Linux socket test.
 // The player itself is checked on a TV.
 #pragma once

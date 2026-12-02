@@ -1,3 +1,6 @@
+// This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0.
+// If a copy of the MPL was not distributed with this file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
 // The remote's keys (and a keyboard plugged into the TV) as USB HID usages (page 7), the way ODP sends keys (L6),
 // mapped as the other screen apps map them: Back is Escape on the computer, play/pause is Space.
 "use strict";

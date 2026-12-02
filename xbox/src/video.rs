@@ -1,3 +1,6 @@
+// This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0.
+// If a copy of the MPL was not distributed with this file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
 //! The picture: a computer's H.264 or HEVC decoded on the graphics hardware (Media Foundation with a DXGI device
 //! manager), scaled into the swap chain by the video processor (bars kept), and the resting screen drawn with
 //! Direct2D and DirectWrite when nothing shows.
