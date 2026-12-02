@@ -1,0 +1,57 @@
+# This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0.
+# If a copy of the MPL was not distributed with this file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+schema-version = 1
+
+[package]
+title = "Omninput Screen"
+version = "1.0.0"
+# Raise it for every Appstore upload (vega/build.sh release takes BUILD_NUMBER).
+build-number = 1
+# The same package id as the Fire OS app (android/), so both go under one Appstore listing.
+id = "app.omninput.screen"
+
+[os.version]
+min = "2.0"
+target = "2.0"
+
+[needs]
+[[needs.module]]
+id = "/com.amazon.vega.os@IVega_1_2"
+
+[wants]
+[[wants.module]]
+id = "/com.amazon.kepler.net.net_manager@INetManager"
+
+# The sound: an AudioStream with audio focus (vega/receiver/kepler/turbo-modules/Sound.cpp).
+[[wants.service]]
+id = "com.amazon.audio.stream"
+
+[[wants.service]]
+id = "com.amazon.audio.control"
+
+# The pictures: W3C Media (developer.amazon.com/docs/vega/2.0/media-player-setup.html).
+[[wants.service]]
+id = "com.amazon.mediametrics.service"
+
+[[wants.service]]
+id = "com.amazon.mediabuffer.service"
+
+[[wants.service]]
+id = "com.amazon.mediatransform.service"
+
+[[wants.service]]
+id = "com.amazon.media.server"
+
+[[wants.service]]
+id = "com.amazon.media.playersession.service"
+
+[[wants.privilege]]
+id = "com.amazon.devconf.privilege.accessibility"
+
+[components]
+[[components.interactive]]
+id = "app.omninput.screen.main"
+runtime-module = "/com.amazon.kepler.runtime.react_native_kepler_4@IReactNativeKepler_0"
+launch-type = "singleton"
+categories = ["com.amazon.category.main"]
