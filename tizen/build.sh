@@ -45,6 +45,10 @@ native() {
     -s WASM=1 -s USE_PTHREADS=1 -s PTHREAD_POOL_SIZE=4 -pthread \
     -s ENVIRONMENT_MAY_BE_TIZEN -s TOTAL_MEMORY=67108864 -s NO_EXIT_RUNTIME=1 \
     -s "EXPORTED_FUNCTIONS=['_main','_np_start','_np_alloc','_np_free','_np_send','_np_send_media','_np_close','_np_send_mdns','_np_player_level','_np_player_start','_np_player_frame','_np_player_close']"
+  # Emscripten's thread glue shows a thread's messages with alert(); Samsung's store QA rejects alert used for
+  # logging, so they go to the console instead.
+  for f in "$out/tv.js" "$out/tv.worker.js"; do perl -pi -e 's/(?<![\w.])alert\(/console.error(/g' "$f"; done
+  ! grep -q '[^.a-zA-Z_]alert(' "$out/tv.js" "$out/tv.worker.js" || { echo "alert( still in the native glue" >&2; exit 1; }
 }
 
 package() {
