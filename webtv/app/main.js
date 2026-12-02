@@ -1,48 +1,31 @@
-// Starts the screen on an LG (webOS) or Hisense (VIDAA) TV: the receiver (core.wasm), the connect-out network part
-// (net.js: this TV dials the computers), Media Source pictures, the resting screen and the remote.
+// This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0.
+// If a copy of the MPL was not distributed with this file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+// Starts the screen on a TV whose apps dial out (LG webOS, Hisense VIDAA, Titan OS, VIZIO OS): the receiver
+// (core.wasm), the connect-out network part (net.js: this TV dials the computers), Media Source pictures, the resting
+// screen and the remote. What differs between the TVs is platform.js's (TvPlatform).
 "use strict";
 
 (async () => {
+  const P = TvPlatform;
   Ui.init();
+  if (P.ready) await P.ready();
   const store = {
     get(k) { try { return localStorage.getItem(k); } catch (_) { return null; } },
     set(k, v) { try { localStorage.setItem(k, v); } catch (_) {} },
   };
-  // LG's own browser says "Web0S" (webOSTV.js, shipped in the package, defines webOS anywhere).
-  // A check's options: from the address (?pair, ?computer=…, ?nopicture) or, on webOS, its launch parameters
-  // (ares-launch -p '{"pair":true}', the TV Simulator's second argument).
-  let launch = {};
-  try { launch = JSON.parse((window.PalmSystem && window.PalmSystem.launchParams) || "{}") || {}; } catch (_) {}
-  const param = (k) => (k in launch ? String(launch[k]) : new URLSearchParams(location.search).get(k));
-  const lg = /Web0S|webOS/.test(navigator.userAgent) && !!(window.webOS && window.webOS.service);
-  const platform = lg ? "LG TV" : /VIDAA|Hisense/i.test(navigator.userAgent) ? "Hisense TV" : "TV";
+  const param = P.param;
 
-  // This TV's address, to look for computers on its network: LG's connection manager says it; elsewhere only an
-  // address typed in the settings finds a computer.
-  const ip = await new Promise((resolve) => {
-    if (!lg) return resolve(0);
-    const done = setTimeout(() => resolve(0), 3000);
-    try {
-      webOS.service.request("luna://com.palm.connectionmanager", {
-        method: "getStatus",
-        onSuccess: (r) => {
-          clearTimeout(done);
-          const a = (r.wired && r.wired.ipAddress) || (r.wifi && r.wifi.ipAddress) || "";
-          resolve(/^\d+\.\d+\.\d+\.\d+$/.test(a) ? a.split(".").reduce((x, y) => x * 256 + Number(y), 0) >>> 0 : 0);
-        },
-        onFailure: () => { clearTimeout(done); resolve(0); },
-      });
-    } catch (_) {
-      clearTimeout(done);
-      resolve(0);
-    }
-  });
+  // This TV's address, to look for computers on its network: the TV says it, or WebRTC does; else the networks homes
+  // use most are tried, and an address typed in the settings always is.
+  const ip = (await P.ip()) || (await ConnectOut.localAddress());
 
   let added = [];
   try { added = JSON.parse(store.get("screen.computers") || "[]"); } catch (_) {}
   // Checks in a browser: ?computer=127.0.0.1:54334 dials that one too.
   const extra = param("computer");
-  const net = ConnectOut.ConnectOut({ ip, addresses: extra ? added.concat([extra]) : added });
+  const net = ConnectOut.ConnectOut({ ip, addresses: extra ? added.concat([extra]) : added, guess: param("noscan") === null,
+    scan: param("noscan") === null });
   let app = null;
   const real = Player.create({ delay: (i, us) => app && app.delay(i, us), decoderFailed: (i) => app && app.decoderFailed(i) });
   // Checks in a browser without H.264 (Chromium's own builds): ?nopicture takes the frames without showing them.
@@ -51,20 +34,65 @@
     : real;
   const uhd = screen.width >= 3840;
   const [w, h] = uhd ? [3840, 2160] : [1920, 1080];
+  const pads = (() => { try { return typeof navigator.getGamepads === "function" && !!navigator.getGamepads(); } catch (_) { return false; } })();
   const caps = { decode: [{ codec: "h264", max_w: w, max_h: h, max_fps: 60, hw: true }], display: { w, h, refresh: [60] },
-    audio_channels: 2, keyboard: true, controllers: typeof navigator.getGamepads === "function" ? 4 : 0 };
+    audio_channels: 2, keyboard: true, controllers: pads ? 4 : 0 };
   Ui.notListed("Not listed? Add the computer by its address");
-  app = Screen.App(await coreExports(), { net, ui: Ui, player, sound: Sound, storage: store }, caps, platform);
+  // Where the TV reads the screen aloud (VIZIO, Titan): what the resting screen says, as it changes.
+  let ui = Ui;
+  if (P.speak) {
+    let name = "";
+    ui = Object.assign({}, Ui, {
+      name(n) { name = n; Ui.name(n); },
+      pin(p) {
+        Ui.pin(p);
+        P.speak(p ? "Type this PIN on the computer: " + p.split("").join(" ") : "This screen is " + name + ". On your computer, open Omninput, then Screens.");
+      },
+      problem(t) { Ui.problem(t); if (t) P.speak(t); },
+    });
+  }
+  app = Screen.App(await coreExports(), { net, ui, player, sound: Sound, storage: store }, caps, P.name);
   app.start(0);
   // Checks in a browser: ?pair shows a PIN at once (no remote to press OK with).
   if (param("pair") !== null) app.pair();
 
+  // Leaving: at rest, Back leaves the app (on Titan OS after asking); the remote's Exit key always does.
+  function leave() {
+    app.goodbye();
+    P.exit();
+  }
+  const asking = (() => {
+    const box = document.createElement("div");
+    box.id = "leave";
+    box.style.cssText = "position:fixed;inset:0;display:none;align-items:center;justify-content:center;background:rgba(5,9,13,.72);z-index:20";
+    box.innerHTML = '<div style="width:520px;padding:28px;background:#121c25;border:1px solid rgba(255,255,255,.12);border-radius:18px;color:#e8eef3;font:24px/1.4 system-ui,sans-serif">' +
+      '<div style="font-size:30px;margin-bottom:18px">Leave Omninput Screen?</div>' +
+      '<div style="display:flex;gap:12px"><div class="choice" data-leave="1">Leave</div><div class="choice">Stay</div></div></div>';
+    document.body.appendChild(box);
+    let focus = 0;
+    const choices = () => Array.from(box.querySelectorAll(".choice"));
+    const paint = () => choices().forEach((c, i) => {
+      c.style.cssText = "flex:1;text-align:center;padding:14px 18px;border-radius:12px;border:2px solid " +
+        (i === focus ? "#2ee0a4;background:rgba(46,224,164,.12)" : "transparent;background:rgba(255,255,255,.05)");
+    });
+    return {
+      open() { focus = 0; paint(); box.style.display = "flex"; },
+      isOpen: () => box.style.display === "flex",
+      /** A key while it's open: OK chooses, Left and Right move, Back stays. */
+      key(code) {
+        if (code === 37 || code === 39) { focus = 1 - focus; paint(); return; }
+        box.style.display = "none";
+        if (code === 13 && focus === 0) leave();
+      },
+    };
+  })();
+
   // The remote: OK held makes a meeting room's screen (at rest) or moves the keys to the next computer (several
   // showing); Back held in a meeting room sends the focused presenter away. A short press does what it always does.
-  const BACKS = [461, 10009, 27, 8];
   const LONG_MS = 700;
   let held = null;
-  const isBack = (c) => BACKS.includes(c);
+  const isBack = (c) => P.backs.includes(c);
+  const usage = (e) => (P.usage && P.usage(e)) || Keys.usage(e);
   const holdable = (c) => (c === 13 && (!app.showing() || app.tiles() > 1)) || (isBack(c) && app.showing() && app.room());
   function longPress(c) {
     if (!app.showing()) { if (c === 13) app.setRoom(!app.room()); }
@@ -85,6 +113,8 @@
   }
   addEventListener("keydown", (e) => {
     Ui.wake();
+    if (P.exits.includes(e.keyCode)) { e.preventDefault(); leave(); return; }
+    if (asking.isOpen()) { asking.key(isBack(e.keyCode) ? 0 : e.keyCode); e.preventDefault(); return; }
     if (Ui.settingsOpen()) {
       if (Ui.settingsKey(isBack(e.keyCode) ? 10009 : e.keyCode, act)) e.preventDefault();
       return;
@@ -100,13 +130,13 @@
     if (!app.showing()) {
       if (e.keyCode === 40) Ui.openSettings();
       else if (isBack(e.keyCode)) {
-        app.goodbye();
-        try { if (lg) webOS.platformBack(); else window.close(); } catch (_) {}
+        if (P.confirmExit) asking.open();
+        else leave();
       } else return;
       e.preventDefault();
       return;
     }
-    const u = Keys.usage(e);
+    const u = usage(e);
     if (u) { app.key(u, true, Keys.modifiers(e)); e.preventDefault(); }
   });
   addEventListener("keyup", (e) => {
@@ -117,15 +147,15 @@
       e.preventDefault();
       if (hh.long) return;
       if (!app.showing()) { if (hh.code === 13) app.pair(); return; }
-      const u = Keys.usage(e);
+      const u = usage(e);
       if (u) { app.key(u, true, 0); app.key(u, false, 0); }
       return;
     }
-    const u = Keys.usage(e);
+    const u = usage(e);
     if (app.showing() && u) { app.key(u, false, Keys.modifiers(e)); e.preventDefault(); }
   });
   // Game controllers, polled each frame while a computer shows.
-  if (typeof navigator.getGamepads === "function") {
+  if (pads) {
     const poll = () => {
       if (app.showing()) {
         let n = 0;

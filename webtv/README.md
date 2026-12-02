@@ -10,13 +10,22 @@ by side, meeting rooms, controllers, the PIN) and `tizen/app`'s screen logic, re
 sound, plus here:
 
 - `app/net.js`: connect-out (lobby and dials over WebSockets). Finds computers by trying the TV's own network on 54334
-  (LG says the TV's address) and by addresses typed in the settings ("Add a computer by its address").
+  (LG says the TV's address; elsewhere WebRTC may), and where the TV's address is unknown (VIDAA, Titan OS, VIZIO) by
+  knocking on the router address (.1, .254) of the networks homes use most and looking through those that answer;
+  and by addresses typed in the settings ("Add a computer by its address").
 - `app/player.js`: Media Source pictures (H.264), one `<video>` per computer side by side.
-- `app/main.js`: LG and VIDAA start-up, the remote (Back is 461 on LG), game controllers.
+- `app/main.js`: start-up, the remote, leaving, reading aloud where the TV does it, game controllers; the same on
+  every connect-out TV.
+- `app/platform.js`: what differs per TV (`TvPlatform`): here LG and VIDAA (the TV's address from LG's connection
+  manager, Back 461, `webOS.platformBack()`). `../titan` and `../vizio` are this page with their own `platform.js`,
+  served from a web address (`./build.sh titan`, `./build.sh vizio`).
 
 ```
 ./build.sh          # build/app (and build/*.ipk with LG's CLI: npm install -g @webos-tools/cli)
 ./build.sh test     # the logic in Node against odp-check --out
+./build.sh titan    # ../titan/build/site (and vizio: ../vizio/build/site)
+node test/net.js    # finding computers without the TV's address (router knock, WebRTC), with a stand-in network
+node test/hosted.js <titan|vizio> <site>   # a hosted site in old Chromium builds as the TV runs it (../titan/README.md)
 ```
 
 Checked 2026-11-28:
@@ -35,5 +44,9 @@ Checked 2026-11-28:
 
 LG's `webOSTV.js` 1.2.13 is in the package (`app/webostv/`, Apache 2.0, from LG's webOS-TV-app-samples): it gives
 the TV's address, so the app looks for computers on its network by itself.
+
+Checked again 2026-12-02 after `main.js` became shared (platform.js split out): the Node test, the page in Chromium
+79, 87, 94, 108 (as above), and all six webOS Simulators (6, 22-26: Basic, Synced, Interactive, Cinema, Rooms on
+odp/1.5).
 
 Still to do: VIDAA's packaging (after Hisense's partner intake), and a TV.
