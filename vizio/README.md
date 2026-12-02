@@ -40,7 +40,7 @@ once the partnership exists:
 
 As for Titan OS (../titan/README.md): a page from an `https://` address may not open `ws://` to a computer on the home
 network (mixed content: SecurityError, checked in Chromium 112-128), so the site is served over plain `http://`, from
-a host name without HSTS (not `.app`/`.dev`, not under `ontiqo.com`).
+a host name without HSTS: `http://vizio.omninput.tv/` (below).
 
 **But**: stock Chromium 94 and later (128 included) refuse a page from a public `http://` address loading a script
 from `127.0.0.1` (Private Network Access; checked in 94, 112, 122, 128). If VIZIO's Conjure keeps that rule, the
@@ -50,6 +50,28 @@ VIZIO's other apps are https pages, which may load it. Whether Conjure lets an h
 thing to check on a VIZIO TV (or to ask VIZIO's App Integration Manager). If it doesn't, the way through is `wss://`
 from the computers with certificates a TV trusts (a name per computer under an Ontiqo domain pointing at its home
 address, issued through an Ontiqo service), so the app can be https: engine and server work outside this repository.
+
+## Where it is served: http://vizio.omninput.tv/
+
+`omninput.tv` (Cloudflare Registrar, bought 2026-12-02) is the TV apps' own domain, kept plain http:
+- the site is a Cloudflare **Worker with static assets only**, `omninput-vizio` (`wrangler.toml` here: `build/site`, no
+  workers.dev address), on the custom domain `vizio.omninput.tv` (attached once by API: `PUT
+  /accounts/<id>/workers/domains`). Not Pages: Pages sends http to https, on its own addresses and on custom domains;
+- zone settings: Always Use HTTPS **off**, Automatic HTTPS Rewrites **off**, HSTS **off**;
+- a redirect rule sends any `https://` request back to `http://` (302, path and query kept), so a browser that tries
+  https first (Chrome's HTTPS-Upgrades, from 115) lands on http, where `ws://` to the home network is allowed;
+- `_headers` (written by the build): `index.html` is always asked for again, the other files keep (their addresses
+  carry their hash).
+
+Deploy (from this folder; the account token from `Keys and Secrets\Cloudflare.txt`, through Omninput's `tools/cf.mjs`,
+which prints no secret):
+
+```
+./build.sh
+node ../../Omninput/tools/cf.mjs -- npx --yes wrangler@4 deploy
+rm -rf .wrangler
+curl -sI http://vizio.omninput.tv/     # 200, no Location, no Strict-Transport-Security
+```
 
 ## Building
 
@@ -75,6 +97,17 @@ as a TV must for its own library); `STOCK_PNA=1` runs it as stock Chromium does.
 | 128.0.6613 (VIZIO OS 1.8) | Chrome for Testing 128.0.6613.137 | yes | the same |
 | 128.0.6613, stock Private Network Access | the same, `STOCK_PNA=1` | yes | Basic, Synced, Interactive, Cinema, Rooms pass; the library doesn't load, so no reading aloud and no `exitApplication` (above) |
 
+The same runs against the deployed site, as a TV loads it (`EDGE_IP=<Cloudflare address> node
+../webtv/test/hosted.js vizio http://vizio.omninput.tv/ <chrome.exe ...>`; EDGE_IP only while the new name hadn't reached
+every resolver), 2026-12-02: the page from `http://vizio.omninput.tv/` (not a secure context, as wanted) in Chromium
+84, 112, 122, 128 gives the same results as the table above, and stock Private Network Access the same as its row.
+One run in 84 missed one `media.nack` (VIZIO, odp-check's packet-loss step; the next run passed): a timing flake of
+the check over a real internet page load, not seen otherwise.
+
+Found on the way: before the https-to-http rule, Chrome 128 opened `http://...` as **https** by itself
+(HTTPS-Upgrades, since Chrome 115, when the https address answers), which would have stopped `ws://` to the home
+network. The rule makes that upgrade fall back to http.
+
 Not checked (no simulator exists): the app on a VIZIO TV: whether the library loads into an http app, the real
 library's events, the TV's MSE latency and decoder, the remote's real codes, the on-screen keyboard, 4K.
 
@@ -93,7 +126,6 @@ submission form; VIZIO certifies them on its TVs.
       library.
 - [ ] Accept VIZIO's agreements when they come; receive the Partner ID, portal and submission logins (kept in Keys
       and Secrets).
-- [ ] Choose the http host name for the site (not `.app`/`.dev`, not under `ontiqo.com`), shared with Titan OS.
 - [ ] A VIZIO TV in developer mode for the first run (VIZIO switches it by serial number), or a TV Labs rental.
 - [ ] Submit through VIZIO's form once the TV checks pass.
 

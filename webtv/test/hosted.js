@@ -8,7 +8,9 @@
 // the remote's keys pressed over the DevTools protocol; then Back at rest is pressed and the app must leave as the TV
 // wants (Titan: after asking; VIZIO: at once, and on Exit).
 //
-// node test/hosted.js <titan|vizio> <site folder> [chrome.exe ...]
+// node test/hosted.js <titan|vizio> <site folder | http://address/> [chrome.exe ...]
+//   Given an address (the deployed site, http://titan.omninput.tv/), the page comes from there, as on a TV; EDGE_IP
+//   sends its host name to that address (before the name resolves everywhere).
 //   With no browsers given: every chrome.exe under CHROMIUM_DIR (default ../../../chromium-old), each folder name
 //   saying which version it is (84, 112, cft-122, cft-128 ...). Builds without H.264 take the frames without showing
 //   them (?nopicture); Synced is then skipped by odp-check's rules and reported as such.
@@ -56,8 +58,10 @@ const serve = (handler, port) => new Promise((resolve, reject) => {
   s.listen(port || 0, "127.0.0.1", () => resolve(s));
 });
 
+const remote = /^https?:\/\//.test(dir) ? new URL(dir) : null;
+
 async function run(chrome) {
-  const site = await serve((req, res) => {
+  const site = remote ? null : await serve((req, res) => {
     const f = path.join(dir, decodeURIComponent(req.url.split("?")[0]).replace(/^\/$/, "/index.html"));
     fs.readFile(f, (err, b) => {
       if (err) { res.writeHead(404); return res.end(); }
@@ -74,15 +78,16 @@ async function run(chrome) {
     }, 12345).catch(() => null);
     if (!library) return { chrome, ok: false, lines: ["FAIL 127.0.0.1:12345 is taken (the companion library's stand-in)"] };
   }
-  const web = site.address().port;
+  const web = site ? site.address().port : 0;
   const odpPort = 54500 + Math.floor(Math.random() * 300);
   const debug = 9300 + Math.floor(Math.random() * 300);
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), "odp-hosted-"));
   const browser = spawn(chrome, ["--headless", "--disable-gpu", `--remote-debugging-port=${debug}`, `--user-data-dir=${profile}`,
     "--no-first-run", "--autoplay-policy=no-user-gesture-required",
     // tv.example is "on the internet"; the computer (odp-check, 127.0.0.1:odpPort) is "on the home network".
-    `--host-resolver-rules=MAP tv.example 127.0.0.1, MAP sdk.titanos.tv ~NOTFOUND`,
-    `--ip-address-space-overrides=127.0.0.1:${web}=public,127.0.0.1:${odpPort}=private`,
+    `--host-resolver-rules=MAP tv.example 127.0.0.1, MAP sdk.titanos.tv ~NOTFOUND` +
+      (remote && process.env.EDGE_IP ? `, MAP ${remote.hostname} ${process.env.EDGE_IP}` : ""),
+    `--ip-address-space-overrides=` + (site ? `127.0.0.1:${web}=public,` : "") + `127.0.0.1:${odpPort}=private`,
     // VIZIO's apps load the companion library from 127.0.0.1 (a "local" address). Chromium 94 and later refuse that to a
     // page from a public http address (Private Network Access; README); the run assumes the TV lets its own library
     // through, as every VIZIO app needs it. Without this the app still casts, without VIZIO's exit and reading aloud.
@@ -122,7 +127,7 @@ async function run(chrome) {
     await send("Network.setUserAgentOverride", { userAgent: UA[platform](full) });
     if (platform === "titan") await send("Page.addScriptToEvaluateOnNewDocument", { source: TITAN_STANDIN });
     const query = `?pair&noscan&computer=127.0.0.1:${odpPort}` + (h264 ? "" : "&nopicture");
-    await send("Page.navigate", { url: `http://tv.example:${web}/${query}` });
+    await send("Page.navigate", { url: remote ? remote.origin + remote.pathname + query : `http://tv.example:${web}/${query}` });
     let pin = "";
     for (let i = 0; i < 75 && !/^\d{3} \d{3}$/.test(pin); i++) { await wait(200); pin = (await evaluate("(document.getElementById('pin')||{}).textContent||''")) || ""; }
     const env = await evaluate("JSON.stringify({secure: window.isSecureContext, ua: /TitanOS|SmartCast/.test(navigator.userAgent), name: document.getElementById('name').textContent})");
@@ -168,7 +173,7 @@ async function run(chrome) {
     lines.push("FAIL " + e.message);
   }
   browser.kill();
-  site.close();
+  if (site) site.close();
   if (library) library.close();
   await wait(800);
   try { fs.rmSync(profile, { recursive: true, force: true }); } catch (_) {}
