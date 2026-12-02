@@ -25,15 +25,28 @@ screen talks to computers is the Open Display Protocol ([odp](https://github.com
 
 ## Building an image
 
-    kiosk/build-kiosk.sh pi|pc omninput_<version>_<arch>.deb out.img [--xz]
+    kiosk/build-kiosk.sh pi|pi64|pc omninput_<version>_<arch>.deb out.img [--xz]
 
-- `pi`: Raspberry Pi OS Lite (arm64; trixie as of 2026-11). Write it with Raspberry Pi Imager and fill in its OS
+- `pi`: one card for every Raspberry Pi: Pi 1, Zero, Zero 2 W, Pi 2 (v1.1 too), 3, 4, 5. Raspberry Pi OS Lite
+  32-bit (armhf; trixie as of 2026-12) with `omninput_<version>_armhf.deb`. Its userland is ARMv6 with hard float,
+  which every Pi runs; the boot partition carries a kernel for each (kernel.img for ARMv6, kernel7.img for Pi 2/3/Zero
+  2 W, kernel8.img for Pi 3/4/5) and the firmware picks one. The Omninput package is built for the same ARMv6 (Rust's
+  `arm-unknown-linux-gnueabihf`, linked against Raspbian). Write it with Raspberry Pi Imager and fill in its OS
   customisation (name, Wi-Fi, a user): without it Pi OS asks for a user on the console at first boot (the kiosk starts
   regardless).
-- `pc`: Debian 12 (amd64, BIOS and UEFI) from Debian's nocloud image; named `omninput-screen`.
-- Runs on a Linux host with sudo, curl, sfdisk, e2fsprogs, qemu-img, systemd-nspawn (and qemu-user-static's aarch64
-  binfmt for `pi`). It installs the .deb and GStreamer (tools, base, good, bad, libav, `-x` for
-  the standby's text) and enables the service. Updates come through the Ontiqo apt repository the .deb adds, installed by themselves (unattended-upgrades: Omninput and the system's security fixes, at night; a restart at 03:30 when one needs it).
+- `pi64`: Raspberry Pi OS Lite 64-bit (arm64) with the arm64 package, for Pi 3, Zero 2 W, 4 and 5 only. Kept for the
+  Pi 5, which has no H.264 decoder in hardware: a cast is decoded by the CPU there, and 64-bit code does that faster.
+- `pc`: Debian 13 (amd64, BIOS and UEFI) from Debian's nocloud image; named `omninput-screen`.
+- The package must match the image (armhf for `pi`, arm64 for `pi64`, amd64 for `pc`); the build stops otherwise.
+- Runs on a Linux host with sudo, curl, sfdisk, e2fsprogs, binutils, qemu-img, systemd-nspawn, and qemu-user-static's
+  binfmt for the Pi images (arm for `pi`, aarch64 for `pi64`). It installs the .deb and GStreamer (tools, base, good,
+  bad, libav, `-x` for the standby's text) and enables the service. A Pi image is not made without Raspberry Pi's
+  Widevine (`libwidevinecdm0`, for Cinema's protected titles), GStreamer's V4L2 plugins (`video4linux2`: the
+  `v4l2h264dec` firmware decoder on Pi 1 to 4; `v4l2codecs`: the stateless `v4l2slh265dec`, HEVC on Pi 4 and 5),
+  libav (H.264 on a Pi 5, which has no hardware for it), kmssink, cage and Chromium. The V4L2 decoders' elements
+  only appear on a board, where the device is. Updates come through the Ontiqo apt repository the .deb adds,
+  installed by themselves (unattended-upgrades: Omninput and the system's security fixes, at night; a restart at
+  03:30 when one needs it).
 
 ## Sound
 
