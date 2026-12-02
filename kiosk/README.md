@@ -48,6 +48,17 @@ screen talks to computers is the Open Display Protocol ([odp](https://github.com
   installed by themselves (unattended-upgrades: Omninput and the system's security fixes, at night; a restart at
   03:30 when one needs it).
 
+## Checking a Pi image without a board
+
+    kiosk/qemu-check.sh virt|raspi2b out.img
+
+boots a test copy in QEMU and prints the engine's journal from the serial console. `virt` (Debian's armmp kernel in
+the copy, virtio-gpu as the display) shows the engine and the resting screen's pipeline running and takes a screendump.
+`raspi2b` boots the image's own Pi 2 kernel, but QEMU's Pi 2 resets on Pi OS's watchdog and its emulated SD card
+returns bad blocks, so the userland doesn't come up there. Checked 2026-12-02 on Raspberry Pi OS armhf 2026-12-01:
+the ARMv6 engine started and the resting screen was drawn on `virt`. Boards still have to show their own kernels and
+KMS, hardware decoding, Widevine, HDMI-CEC and sound.
+
 ## Sound
 
 The casting computer's sound plays on the kiosk through one PulseAudio for the whole box (`omninput-sound.service`,
