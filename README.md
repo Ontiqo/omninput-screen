@@ -10,6 +10,12 @@ when Omninput (or any ODP host) casts to it, and the remote's keys go back.
 - `xbox/`: Xbox (Rust, a UWP app over Media Foundation and Direct3D), the same receiver; `xbox/build.ps1` on Windows.
 - `tizen/`: Samsung TVs from 2021 (a Tizen web app): odp's web receiver as WebAssembly over the TV's own sockets,
   the picture through Samsung's WASM Player; `tizen/build.sh` (tizen/README.md).
+- `webtv/`: LG (webOS) and Hisense (VIDAA) TVs: the Samsung app's receiver and page, with a network part that dials
+  the computers (their apps can't listen); `webtv/build.sh` (webtv/README.md).
+- `titan/`: Titan OS TVs (Philips, JVC, Sharp): the webtv page with Titan's platform layer, served from a web
+  address; `titan/build.sh` (titan/README.md).
+- `vizio/`: VIZIO OS (SmartCast) TVs: the webtv page with VIZIO's platform layer, served from a web address;
+  `vizio/build.sh` (vizio/README.md).
 - `kiosk/`: a Raspberry Pi or a spare PC as a screen of its own: the image build, its services and settings, with the
   Omninput package as the component that shows (kiosk/README.md).
 

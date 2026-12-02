@@ -1,3 +1,6 @@
+// This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0.
+// If a copy of the MPL was not distributed with this file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
 // The pictures on an LG or VIDAA TV: Media Source on a <video> per tile ("picture", "picture1" … "picture3"; odp's
 // mse.js), H.264. Whether the TV plays a second picture at once is its own: start() says false when it won't, and
 // screen.js shows one computer at a time from then on.
