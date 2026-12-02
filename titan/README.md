@@ -54,11 +54,33 @@ So the site needs a host name that:
 - serves the folder over `http://` without redirecting to https;
 - is not under HSTS: **not** a `.app` or `.dev` domain (the whole TLD is preloaded HSTS), and **not** under
   `ontiqo.com` (it sends `Strict-Transport-Security: ...; includeSubDomains`);
-- e.g. `http://tv.<a domain without HSTS>/titan/`. The page fetches only its own files and Titan's SDK.
+- here `http://titan.omninput.tv/` (below). The page fetches only its own files and Titan's SDK.
 
 The other way would be `wss://` from the computers with certificates a TV trusts (a name per computer under an
 Ontiqo domain pointing at its home address, its certificate issued through an Ontiqo service), which is engine and
 server work outside this repository.
+
+## Where it is served: http://titan.omninput.tv/
+
+`omninput.tv` (Cloudflare Registrar, bought 2026-12-02) is the TV apps' own domain, kept plain http:
+- the site is a Cloudflare **Worker with static assets only**, `omninput-titan` (`wrangler.toml` here: `build/site`, no
+  workers.dev address), on the custom domain `titan.omninput.tv` (attached once by API: `PUT
+  /accounts/<id>/workers/domains`). Not Pages: Pages sends http to https, on its own addresses and on custom domains;
+- zone settings: Always Use HTTPS **off**, Automatic HTTPS Rewrites **off**, HSTS **off**;
+- a redirect rule sends any `https://` request back to `http://` (302, path and query kept), so a browser that tries
+  https first (Chrome's HTTPS-Upgrades, from 115) lands on http, where `ws://` to the home network is allowed;
+- `_headers` (written by the build): `index.html` is always asked for again, the other files keep (their addresses
+  carry their hash).
+
+Deploy (from this folder; the account token from `Keys and Secrets\Cloudflare.txt`, through Omninput's `tools/cf.mjs`,
+which prints no secret):
+
+```
+./build.sh
+node ../../Omninput/tools/cf.mjs -- npx --yes wrangler@4 deploy
+rm -rf .wrangler
+curl -sI http://titan.omninput.tv/     # 200, no Location, no Strict-Transport-Security
+```
 
 ## Building
 
@@ -89,13 +111,24 @@ Also: `node ../webtv/test/net.js` (finding computers without the TV's address: t
 through, WebRTC's address), `../webtv/build.sh test` (the logic in Node), and the shared page in LG's webOS
 Simulators (Chrome 79-120 with H.264: Synced passes there with the same player and receiver; ../webtv/README.md).
 
+The same runs against the deployed site, as a TV loads it (`EDGE_IP=<Cloudflare address> node
+../webtv/test/hosted.js titan http://titan.omninput.tv/ <chrome.exe ...>`; EDGE_IP only while the new name hadn't reached
+every resolver), 2026-12-02: the page from `http://titan.omninput.tv/` (not a secure context, as wanted) in Chromium
+84, 112, 122, 128 gives the same results as the table above.
+One run in 84 missed one `media.nack` (VIZIO, odp-check's packet-loss step; the next run passed): a timing flake of
+the check over a real internet page load, not seen otherwise.
+
+Found on the way: before the https-to-http rule, Chrome 128 opened `http://...` as **https** by itself
+(HTTPS-Upgrades, since Chrome 115, when the https address answers), which would have stopped `ws://` to the home
+network. The rule makes that upgrade fall back to http.
+
 Not checked (no simulator exists): the app on a Titan OS TV: the TV's own MSE latency and decoder, whether the TV's
 browser (Opera-based on 2020-2022) applies any rule beyond stock Chromium's to `ws://` from an http page, the real
 Titan SDK, the on-screen keyboard in the settings' text fields, 4K. These need a TV with DevView (Ben's steps).
 
 ## Submitting
 
-1. Serve `build/site` at the http address (above).
+1. Deploy `build/site` to `http://titan.omninput.tv/` (above); that is the test URL (and, once it passes, the production URL).
 2. Titan OS Partner Portal (partners.titanos.tv): **Add new app** with the test URL, the description, and the assets
    in `assets/`; nothing to log in to or pay for in the app; DRM none.
 3. Titan's QA: an intake test (playback, keys), then a full QA (2-4 weeks); reports come back through the portal.
@@ -107,8 +140,6 @@ Titan SDK, the on-screen keyboard in the settings' text fields, 4K. These need a
 
 - [ ] Create the Titan OS Partner Portal account (partners.titanos.tv) for Ontiqo; organisation name and VAT/ABN.
 - [ ] In the portal, ask for **DevView access** (needed to run the app on a TV before launch).
-- [ ] Choose the http host name for the site (not `.app`/`.dev`, not under `ontiqo.com`), and let it be served
-      (or say where, and Claude deploys it).
 - [ ] Ask Titan's app onboarding (apponboarding@titanos.tv) to confirm an **http** app URL is accepted, and whether
       a sample TV can be lent (the FAQ says "depending on the partnership").
 - [ ] Submit the app (Add new app) with the test URL and `assets/`; agree the terms with bd@titanos.tv.

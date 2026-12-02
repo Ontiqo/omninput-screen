@@ -1,0 +1,12 @@
+# This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0.
+# If a copy of the MPL was not distributed with this file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+# The vizio site on Cloudflare: a Worker with static assets only (build/site), at http://vizio.omninput.tv/ (custom
+# domain attached once by API; README). Workers, unlike Pages, don't send http to https, and the site must stay http.
+name = "omninput-vizio"
+compatibility_date = "2026-12-01"
+workers_dev = false
+preview_urls = false
+
+[assets]
+directory = "build/site"
