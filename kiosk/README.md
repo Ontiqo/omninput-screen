@@ -40,13 +40,66 @@ screen talks to computers is the Open Display Protocol ([odp](https://github.com
 - The package must match the image (armhf for `pi`, arm64 for `pi64`, amd64 for `pc`); the build stops otherwise.
 - Runs on a Linux host with sudo, curl, sfdisk, e2fsprogs, binutils, qemu-img, systemd-nspawn, and qemu-user-static's
   binfmt for the Pi images (arm for `pi`, aarch64 for `pi64`). It installs the .deb and GStreamer (tools, base, good,
-  bad, libav, `-x` for the standby's text) and enables the service. A Pi image is not made without Raspberry Pi's
-  Widevine (`libwidevinecdm0`, for Cinema's protected titles), GStreamer's V4L2 plugins (`video4linux2`: the
-  `v4l2h264dec` firmware decoder on Pi 1 to 4; `v4l2codecs`: the stateless `v4l2slh265dec`, HEVC on Pi 4 and 5),
-  libav (H.264 on a Pi 5, which has no hardware for it), kmssink, cage and Chromium. The V4L2 decoders' elements
+  `-x` for the standby's text, and the codec-free parts of bad listed under "Video players") and enables the
+  services. A Pi image is not made without GStreamer's V4L2 plugins (`video4linux2`: the `v4l2h264dec` firmware
+  decoder on Pi 1 to 4; `v4l2codecs`: the stateless `v4l2slh265dec`, HEVC on Pi 4 and 5) and kmssink. The V4L2 decoders' elements
   only appear on a board, where the device is. Updates come through the Ontiqo apt repository the .deb adds,
   installed by themselves (unattended-upgrades: Omninput and the system's security fixes, at night; a restart at
   03:30 when one needs it).
+
+## Video players
+
+No video codec is in an image: the screen fetches them the first time it reaches the internet, over a cable at its
+first start or over the first Wi-Fi network it joins, and keeps trying until they're all here
+(`omninput-codecs.service`, `omninput-codecs.sh`; NetworkManager's dispatcher, `90-omninput-codecs`, wakes it when a
+network comes up). How it is going is in `/run/omninput/codecs`, and the resting screen says it along the bottom:
+not on a network (plug in a cable, or Menu, then Network), on a network without the internet (or one that wants a
+sign-in page), fetching with a percentage, or why it failed and that it tries again every minute. Each also says what
+can't work until then: computers' screens on a screen with no H.264 decoder yet, else films and AirPlay.
+
+What a screen decodes with, in this order (`GST_PLUGIN_FEATURE_RANK` in `omninput-kiosk.service`):
+1. The hardware's decoder, licensed with the chip: V4L2 on a Pi (`v4l2h264dec` on Pi 1 to 4, `v4l2slh265dec` HEVC on
+   Pi 4 and 5), VA-API on a PC (`vah264dec`, `vah265dec`, `vaav1dec`). These GStreamer parts are in the image, copied
+   from the bad plugins with no codec of their own (`/usr/lib/omninput/gstreamer-1.0`: kms, the parsers, v4l2codecs,
+   va, shm, and OpenH264's plugin).
+2. Cisco's OpenH264 2.6.0, downloaded from Cisco (`ciscobinary.openh264.org`) and checked against its SHA-256, into
+   `/var/lib/omninput/openh264` on the service's library path: software H.264 (a Pi 5, a PC without VA-API).
+   Cisco's licence for it is [OPENH264-BINARY-LICENSE.txt](OPENH264-BINARY-LICENSE.txt) (also in the image, under
+   `/usr/share/doc/omninput-kiosk/`). As it asks: the binary is only ever downloaded from Cisco onto the screen,
+   never carried in an image; the person at the screen switches it off and on in Settings, About (the library is set
+   aside and not fetched again; `openh264=no` in omninput.txt leaves it out and removes it); and where it is switched,
+   the screen says "OpenH264 Video Codec provided by Cisco Systems, Inc.". A Pi 1 or Zero doesn't get it (Cisco's
+   32-bit build is ARMv7); they decode H.264 in hardware.
+3. From the system's archive (Raspberry Pi OS or Debian): `gstreamer1.0-plugins-bad`, `gstreamer1.0-libav`
+   (AirPlay's sound, and the last fallback), `chromium` (Cinema), `uxplay` (AirPlay) and, on a Pi,
+   `libwidevinecdm0`.
+
+The build stops if a package or library that carries a codec got into the image. PulseAudio's dependency on
+`libasound2-plugins` (which brings libavcodec, for ALSA programs a kiosk doesn't run) is met by a small package of
+the build's own, `omninput-kiosk-sound`.
+
+## Network
+
+A cable needs nothing (NetworkManager runs every network, on a PC image too). Wi-Fi is joined either at the screen
+(Menu, then Network: the networks in range; a password typed on a keyboard, or with the remote: up and down pick a
+character, right adds it, left removes it, OK joins) or from omninput.txt (`wifi_name`, `wifi_password`,
+`wifi_country`, `wifi_hidden`), applied at every start by `omninput-network.service`; the password is taken out of
+the file once saved. Raspberry Pi Imager's own Wi-Fi settings work as before. The engine's user may use
+NetworkManager through a polkit rule (`50-omninput-kiosk.rules`). A PC image carries Debian's Wi-Fi firmware
+(Intel, Realtek, Atheros, Broadcom, MediaTek) and NetworkManager runs its cable too (netplan renders through it).
+
+The screen's text consoles have no login, and the kernel's messages stay off them: the console shows for a moment
+whenever the resting screen redraws, and a keyboard typing a Wi-Fi password into the settings must not type into a
+login prompt as well. Reach a kiosk over SSH (Raspberry Pi Imager's settings turn it on).
+
+## Checking a PC image without a PC
+
+    kiosk/qemu-pc-check.sh offline|nointernet|internet|wifi out.img
+
+boots a test copy in QEMU (`q35`, virtio-gpu) and prints a report from the serial console, with screendumps: no
+network, a network with no way out, the internet (waits until the video players are fetched, and checks Cisco's
+OpenH264 decodes), and Wi-Fi through two simulated radios (`mac80211_hwsim`), one an access point, the screen's own
+settings driven by key presses through QEMU's monitor.
 
 ## Checking a Pi image without a board
 
@@ -88,7 +141,7 @@ standby screen and the computers' lists follow); a computer with someone at it r
   install). `no` leaves the TV alone.
 - `tv_off_after_minutes=N`: the TV goes to standby after N minutes with nothing shown (0, the default: never).
 - `airplay=yes` (off by default): iPhones, iPads and Macs show here through AirPlay under the screen's name, with
-  their sound. The engine runs UxPlay (Debian's package, announced by avahi-daemon; both in the images) and restarts
+  their sound. The engine runs UxPlay (Debian's package, fetched with the video players; announced by avahi-daemon, in the images) and restarts
   it when it ends or the screen is renamed. UxPlay doesn't draw on the display itself (the resting screen holds it):
   its `-vs` sink scales each frame to 1920x1080 I420 into shared memory, and while a device shows,
   the resting screen stops and `omninput-cast airplay` draws those frames (TV woken over CEC as for a cast). A

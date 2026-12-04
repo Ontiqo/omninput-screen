@@ -13,6 +13,9 @@
 #          Pi OS kernel 6.18 the kernel boots, but the emulated watchdog resets the machine (hence the driver is kept
 #          out) and the emulated SD card returns bad blocks, so the userland doesn't come up there.
 #
+# QEMU_WAIT_CODECS=<seconds> waits that long at most for the video players to be fetched (omninput-codecs.sh) before
+# the report, which says how far they got.
+#
 # Runs on a Linux host with sudo, qemu-system-arm, qemu-user-static's arm binfmt, systemd-nspawn, socat and curl.
 # Downloads Debian's armmp kernel package into $KIOSK_CACHE/qemu-armmp (default ~/work/kiosk-cache). Work files go
 # to $QEMU_WORK (default ~/work/qemu-<machine>).
@@ -32,15 +35,37 @@ cp --sparse=always "$img" "$w/disk.img"
 truncate -s 8G "$w/disk.img" # QEMU's SD card wants a power of two
 dev=$(sudo losetup -Pf --show "$w/disk.img"); mnt=$w/mnt; mkdir -p "$mnt"
 sudo mount "${dev}p2" "$mnt"; sudo mount "${dev}p1" "$mnt/boot/firmware"
-sudo tee "$mnt/etc/systemd/system/qemu-report.service" >/dev/null <<EOF
-[Unit]
+sudo tee "$mnt/usr/local/bin/qemu-report" >/dev/null <<'EOF'
+#!/bin/sh
+sleep 150
+# QEMU_WAIT_CODECS: up to that many seconds more for the video players (omninput-codecs.sh).
+for i in $(seq 1 $((WAIT / 10))); do grep -q "^state=done" /run/omninput/codecs 2>/dev/null && break; sleep 10; done
+exec >/dev/ttyAMA0 2>&1
+echo ==REPORT-BEGIN==
+uname -a
+systemctl is-active omninput-kiosk omninput-sound seatd omninput-codecs NetworkManager
+cat /run/omninput/codecs
+ls -l /dev/dri 2>&1
+sha256sum /var/lib/omninput/openh264/libopenh264.so.8 2>&1
+dpkg-query -W -f='${Package} ${Status}
+' chromium gstreamer1.0-libav uxplay libwidevinecdm0 2>&1
+ps -eo pid,user,args | grep -E "omninput|gst" | grep -v grep
+journalctl -b --no-pager -o short-monotonic -u omninput-kiosk | tail -n 60
+journalctl -b --no-pager -o cat -u omninput-codecs | tail -n 10
+echo ==REPORT-END==
+sleep 5
+systemctl poweroff
+EOF
+sudo sed -i "s/^for i in \$(seq 1 \$((WAIT/for i in \$(seq 1 \$((${QEMU_WAIT_CODECS:-0}/" "$mnt/usr/local/bin/qemu-report"
+sudo chmod 755 "$mnt/usr/local/bin/qemu-report"
+printf '[Unit]
 After=omninput-kiosk.service
 [Service]
 Type=oneshot
-ExecStart=/bin/sh -c 'sleep 150; exec >/dev/ttyAMA0 2>&1; echo ==REPORT-BEGIN==; uname -a; systemctl is-active omninput-kiosk omninput-sound seatd; ls -l /dev/dri 2>&1; ps -eo pid,user,args | grep -E "omninput|gst" | grep -v grep; journalctl -b --no-pager -o short-monotonic -u omninput-kiosk | tail -n 60; echo ==REPORT-END==; sleep 5; systemctl poweroff'
+ExecStart=/usr/local/bin/qemu-report
 [Install]
 WantedBy=multi-user.target
-EOF
+'   | sudo tee "$mnt/etc/systemd/system/qemu-report.service" >/dev/null
 sudo ln -sf /etc/systemd/system/qemu-report.service "$mnt/etc/systemd/system/multi-user.target.wants/qemu-report.service"
 partuuid=$(sudo blkid -s PARTUUID -o value "${dev}p2")
 if [ "$mode" = raspi2b ]; then

@@ -3,16 +3,26 @@
 [Unit]
 Description=Omninput screen: shows other computers' screens here
 # Not after systemd-user-sessions: Pi OS's first-boot wizard holds that until someone answers it on the console.
-After=network-online.target omninput-sound.service seatd.service
+After=network-online.target omninput-sound.service seatd.service omninput-network.service
 Wants=network-online.target omninput-sound.service
 
 [Service]
 User=omninput
 Environment=OMNINPUT_KIOSK=1
+# GStreamer's parts the image carries without codecs (KMS, the parsers, V4L2 and VA-API hardware decoders, shared
+# memory, OpenH264's plugin), copied from the bad plugins (build-kiosk.sh); once the archive's bad plugins are fetched
+# they're the system's. Cisco's OpenH264 comes from Cisco (omninput-codecs.sh) onto the library path.
+Environment=GST_PLUGIN_PATH=/usr/lib/omninput/gstreamer-1.0
+Environment=LD_LIBRARY_PATH=/var/lib/omninput/openh264
+# Hardware decoders first (the chip maker's, licensed with the chip); then Cisco's OpenH264; libav's last.
+Environment=GST_PLUGIN_FEATURE_RANK=v4l2h264dec:MAX,v4l2slh264dec:MAX,v4l2h265dec:MAX,v4l2slh265dec:MAX,v4l2slav1dec:MAX,vah264dec:MAX,vah265dec:MAX,vaav1dec:MAX,openh264dec:PRIMARY,avdec_h264:MARGINAL,avdec_h265:MARGINAL
 # The box's one sound server (omninput-sound.service).
 Environment=PULSE_SERVER=unix:/run/pulse/native
 # Cinema's browser runs in cage, which takes the display through seatd (nobody is signed in).
 Environment=LIBSEAT_BACKEND=seatd
+# The screen's text console shows for a moment whenever the resting screen redraws: emptied, with no cursor (as root,
+# the "+"; it may have no console at all).
+ExecStartPre=+-/bin/sh -c 'printf "\\033[2J\\033[H\\033[?25l" > /dev/tty1'
 ExecStart=/opt/omninput/omninput-agent run
 Restart=always
 RestartSec=3
