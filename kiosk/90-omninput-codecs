@@ -1,0 +1,14 @@
+#!/bin/sh
+# This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0.
+# If a copy of the MPL was not distributed with this file, You can obtain one at https://mozilla.org/MPL/2.0/.
+# NetworkManager dispatcher (kiosk images): when a network comes up or the internet appears, the video players'
+# fetcher looks again at once, unless it is busy downloading or already done.
+case "$2" in
+  up|connectivity-change)
+    state=$(sed -n 's/^state=//p' /run/omninput/codecs 2>/dev/null)
+    case "$state" in
+      downloading|installing|done) ;;
+      *) systemctl --no-block restart omninput-codecs.service ;;
+    esac ;;
+esac
+exit 0

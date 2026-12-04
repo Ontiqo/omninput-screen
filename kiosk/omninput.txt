@@ -1,5 +1,20 @@
 # Omninput screen settings. Edit this file from any computer (it's on the card's or disk's boot partition).
 #
+# Network: a cable needs nothing. For Wi-Fi, set it here (or at the screen: Menu, then Network). The password is taken
+# out of this file once the screen has saved it. wifi_country is the two-letter country code (AU, US, GB...), which
+# Wi-Fi needs to use every channel allowed where you are; wifi_hidden=yes for a network that doesn't announce its name.
+# Names and passwords are used exactly as written, to the end of the line.
+wifi_name=
+wifi_password=
+wifi_country=
+wifi_hidden=no
+#
+# Video players: the screen fetches them the first time it reaches the internet (none are in the image). Its
+# software H.264 decoder is Cisco's OpenH264, downloaded from Cisco ("OpenH264 Video Codec provided by Cisco Systems,
+# Inc."); the rest comes from Raspberry Pi OS or Debian. openh264=no leaves Cisco's out: a screen with no H.264 in
+# hardware then uses the archive's decoder.
+openh264=yes
+#
 # protected_films=yes: on a PC, install Google Chrome from Google the next time this screen starts with a network, so
 # Cinema can play protected titles (Netflix and similar) here. Google's terms for Chrome then apply to this screen.
 # Not needed on a Raspberry Pi (its Chromium can already).

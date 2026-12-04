@@ -1,0 +1,17 @@
+# This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0.
+# If a copy of the MPL was not distributed with this file, You can obtain one at https://mozilla.org/MPL/2.0/.
+# A kiosk's video players, fetched the first time it reaches the internet (omninput-codecs.sh). It ends once they're
+# all here; NetworkManager starts it again when a network comes up (90-omninput-codecs), and so does every boot.
+[Unit]
+Description=Omninput screen: fetches its video players once it is on the internet
+After=network.target NetworkManager.service
+
+[Service]
+Type=simple
+ExecStart=/usr/lib/omninput/omninput-codecs.sh
+Restart=on-failure
+RestartSec=30
+Nice=10
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,9 @@
+// This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0.
+// If a copy of the MPL was not distributed with this file, You can obtain one at https://mozilla.org/MPL/2.0/.
+// A kiosk's own settings join Wi-Fi (Menu, then Network): the omninput user, which the engine runs as, may use
+// NetworkManager without a password (nobody is signed in at a kiosk to give one).
+polkit.addRule(function (action, subject) {
+  if (subject.user == "omninput" && action.id.indexOf("org.freedesktop.NetworkManager.") == 0) {
+    return polkit.Result.YES;
+  }
+});
