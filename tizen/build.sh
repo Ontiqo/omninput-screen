@@ -13,6 +13,8 @@
 # elsewhere); for native, Samsung's Emscripten (emcc on PATH, or EMSDK set to its emsdk folder); for package, Tizen
 # Studio's CLI (tizen, under TIZEN_STUDIO, default ~/tizen-studio) and a certificate profile.
 set -euo pipefail
+# Python: PYTHON if set, else python3, else python (Debian and Ubuntu have only python3).
+python=${PYTHON:-$(command -v python3 || command -v python || echo python)}
 here=$(cd "$(dirname "$0")" && pwd)
 odp=${ODP_DIR:-$here/../../odp}
 out=$here/build/widget
@@ -21,7 +23,7 @@ what=${1:-all}
 core() {
   cargo build --manifest-path "$here/core/Cargo.toml" --release --target wasm32-unknown-unknown
   mkdir -p "$out"
-  python "$here/wasm-for-older-tvs.py" "$here/core/target/wasm32-unknown-unknown/release/omninput_screen_tizen.wasm" "$out/core.wasm"
+  "$python" "$here/wasm-for-older-tvs.py" "$here/core/target/wasm32-unknown-unknown/release/omninput_screen_tizen.wasm" "$out/core.wasm"
   cp "$here/app/"*.html "$here/app/"*.js "$here/app/"*.css "$here/app/"*.png "$here/app/config.xml" "$out/"
   # Media Source, where a TV has no WASM Player: odp's own player for the web profile.
   cp "$odp/web/page/mse.js" "$out/"

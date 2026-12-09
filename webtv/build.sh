@@ -14,6 +14,8 @@
 # Needs what tizen/build.sh core needs (Rust with wasm32-unknown-unknown, Python, odp beside this repository or
 # ODP_DIR); Node 22 or later for the test; LG's CLI (npm install -g @webos-tools/cli) for the .ipk.
 set -euo pipefail
+# Python: PYTHON if set, else python3, else python (Debian and Ubuntu have only python3).
+python=${PYTHON:-$(command -v python3 || command -v python || echo python)}
 here=$(cd "$(dirname "$0")" && pwd)
 odp=${ODP_DIR:-$here/../../odp}
 out=$here/build/app
@@ -38,7 +40,7 @@ site() {
   local to=$dir/build/site
   common "$to"
   cp "$dir/app/"*.js "$to/"
-  python - "$to" "$dir/app/head.html" <<'PY'
+  "$python" - "$to" "$dir/app/head.html" <<'PY'
 import hashlib, pathlib, re, sys
 to, head = pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2])
 h = lambda f: hashlib.sha256((to / f).read_bytes()).hexdigest()[:10]
@@ -63,7 +65,7 @@ page() {
   # LG's webOSTV.js 1.2.13 (Apache 2.0, from LG's webOS-TV-app-samples): its services, here the TV's address.
   cp "$here/app/webostv/webOSTV.js" "$here/app/webostv/LICENSE-2.0.txt" "$out/"
   # LG: its app description and icons (80 and 130 square) from the Omninput tile.
-  python - "$here/../tizen/app/icon.png" "$out" <<'PY'
+  "$python" - "$here/../tizen/app/icon.png" "$out" <<'PY'
 import json, sys
 from PIL import Image
 src, out = sys.argv[1], sys.argv[2]

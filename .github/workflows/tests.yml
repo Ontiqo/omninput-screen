@@ -1,0 +1,51 @@
+# This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0.
+# If a copy of the MPL was not distributed with this file, You can obtain one at https://mozilla.org/MPL/2.0/.
+# The screen apps' checks that run without a TV, on every push, on Ontiqo's own Linux runner (no GitHub minutes):
+# the Samsung app's logic and the LG / VIDAA / Titan / VIZIO app's logic in Node against odp's conformance host
+# (odp-check), finding computers on a made-up network, the Vega app's picture muxer, and the kiosk's scripts. odp is
+# checked out beside this repository, as the builds expect. The Android, Apple and Xbox builds need their SDKs: built
+# and tested on the release machines (each app's README).
+name: tests
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  linux:
+    runs-on: [self-hosted, linux-vm]
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: omninput-screen
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          path: omninput-screen
+      - uses: actions/checkout@v5
+        with:
+          repository: Ontiqo/odp
+          path: odp
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Rust for WebAssembly
+        run: rustup target add wasm32-unknown-unknown
+      - name: Samsung app's logic against odp-check
+        run: bash tizen/build.sh test
+      - name: LG / VIDAA / Titan / VIZIO app's logic against odp-check (connect-out)
+        run: bash webtv/build.sh test
+      - name: Finding computers without the TV's address
+        run: node webtv/test/net.js
+      - name: Vega app's picture muxer
+        run: cargo test --manifest-path vega/native/Cargo.toml --lib
+      - name: Kiosk scripts parse
+        run: |
+          for f in kiosk/*.sh; do bash -n "$f"; done
+          for f in kiosk/omninput-codecs.sh kiosk/omninput-network.sh kiosk/omninput-cinema kiosk/90-omninput-codecs; do sh -n "$f"; done
+          node --check kiosk/cinema/main.js
