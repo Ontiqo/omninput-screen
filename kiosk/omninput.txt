@@ -15,9 +15,10 @@ wifi_hidden=no
 # hardware then uses the archive's decoder.
 openh264=yes
 #
-# protected_films=yes: on a PC, install Google Chrome from Google the next time this screen starts with a network, so
-# Cinema can play protected titles (Netflix and similar) here. Google's terms for Chrome then apply to this screen.
-# Not needed on a Raspberry Pi (its Chromium can already).
+# Protected films (Netflix and similar) play in Cinema without anything set: a PC uses castLabs Electron with Google's
+# Widevine, a Raspberry Pi its own Chromium. protected_films=yes on a PC also installs Google Chrome from Google at
+# the next start with a network, and Cinema uses it instead (for a service that turns the other away). Google's terms
+# for Chrome then apply to this screen.
 protected_films=no
 
 # meeting_room=yes: this screen is a meeting room's. Its code always shows (in a corner while someone presents);

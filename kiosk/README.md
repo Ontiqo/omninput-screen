@@ -149,10 +149,15 @@ standby screen and the computers' lists follow); a computer with someone at it r
 
 ## Protected films (PC images)
 
-Cinema plays protected titles (Netflix and similar) in a browser that carries a licensed DRM module. Only Google
-(Widevine) and Microsoft (PlayReady) license those, to browser and device makers, so Omninput can't carry one. The
-Pi image's Chromium has Raspberry Pi's licensed Widevine. On a PC image the owner can ask for Google Chrome: set
-`protected_films=yes` in `omninput.txt` on the image's boot partition (the EFI partition, editable from any
-computer), and at the next start with a network `omninput-protected-films.service` installs Chrome from Google's own
-repository (`dl.google.com`); Cinema then uses it. Off by default; nothing
-of Google's is in the image.
+Cinema plays protected titles (Netflix and similar) in a browser that carries Google's Widevine.
+- A Pi image's Chromium has Raspberry Pi's licensed Widevine (`libwidevinecdm0`, fetched with the video players).
+- A PC image uses castLabs Electron for Content Security (Electron with Widevine through Chromium's component
+  updater; free, MIT licensed): `kiosk/cinema` is the app, `/usr/lib/omninput/omninput-cinema` starts it with the
+  arguments the engine gives Chrome, and `omninput-codecs.sh` fetches castLabs' Linux x64 build from
+  github.com/castlabs/electron-releases at the first internet connection, checked against castLabs' published
+  SHA-256 (it carries Chromium's H.264 and AAC decoders, so it isn't in the image). It downloads Google's Widevine CDM
+  itself the first time Cinema runs. Linux needs no VMP signing. `omninput-cinema --check-widevine` prints the CDM's
+  status and whether a page can use it.
+- As a fallback, `protected_films=yes` in `omninput.txt` makes `omninput-protected-films.service` install Google Chrome
+  from Google's own repository (`dl.google.com`) at the next start with a network; Cinema then prefers it. Off by
+  default. Nothing of Google's is in the image.
