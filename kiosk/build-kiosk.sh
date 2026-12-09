@@ -74,6 +74,12 @@ sudo install -m644 "$deb" "$mnt/var/tmp/omninput.deb"
 sudo install -m644 "$here/omninput-kiosk.service" "$mnt/etc/systemd/system/omninput-kiosk.service"
 sudo install -m644 "$here/omninput-sound.service" "$mnt/etc/systemd/system/omninput-sound.service"
 # Protected films (opt-in, omninput.txt): Google Chrome from Google on a PC, at first boot with a network.
+# Cinema on a PC: the app for castLabs Electron (fetched with the video players), with Google's Widevine.
+if [ "$kind" = pc ]; then
+  sudo install -Dm644 "$here/cinema/main.js" "$mnt/usr/lib/omninput/cinema/main.js"
+  sudo install -Dm644 "$here/cinema/package.json" "$mnt/usr/lib/omninput/cinema/package.json"
+  sudo install -Dm755 "$here/omninput-cinema" "$mnt/usr/lib/omninput/omninput-cinema"
+fi
 sudo install -Dm755 "$here/omninput-protected-films.sh" "$mnt/usr/lib/omninput/omninput-protected-films.sh"
 sudo install -m644 "$here/omninput-protected-films.service" "$mnt/etc/systemd/system/omninput-protected-films.service"
 # The video players, fetched once the screen is on the internet; and its network from omninput.txt or its settings.

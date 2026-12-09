@@ -32,8 +32,20 @@ openh264_file() {
 if grep -qs '^Raspberry Pi\|raspberrypi\|raspbian' /etc/os-release /etc/apt/sources.list /etc/apt/sources.list.d/* 2>/dev/null; then
   SOURCE="Raspberry Pi OS"; PACKAGES="gstreamer1.0-plugins-bad gstreamer1.0-libav chromium uxplay libwidevinecdm0"
 else
-  SOURCE="Debian"; PACKAGES="gstreamer1.0-plugins-bad gstreamer1.0-libav chromium uxplay"
+  # A PC also gets castLabs Electron for Cinema (below): unzip to unpack it, and what it runs on.
+  SOURCE="Debian"; PACKAGES="gstreamer1.0-plugins-bad gstreamer1.0-libav chromium uxplay unzip libgtk-3-0t64 libnss3 libgbm1 libasound2t64"
 fi
+
+# Cinema on a PC (x86_64): castLabs Electron for Content Security, from castLabs' own releases on GitHub, checked
+# against the SHA-256 castLabs publishes (SHASUMS256.txt, checked 2026-12-10). It installs Google's Widevine CDM
+# itself through the component updater, so protected films play (kiosk/cinema, kiosk/omninput-cinema). A Pi's
+# Chromium has Raspberry Pi's Widevine instead. Like the rest, it isn't in the image: it carries Chromium's H.264 and
+# AAC decoders.
+ECS=/var/lib/omninput/cinema-ecs
+ECS_VERSION=45.5.0
+ECS_SHA256=e935b347a661ad4f12714fae91bdc63d3be650bc2742d20485114f13a600914f
+ecs_wanted() { [ "$SOURCE" = Debian ] && [ "$(dpkg --print-architecture)" = amd64 ]; }
+ecs_here() { [ "$(cat "$ECS/.release" 2>/dev/null)" = "$ECS_VERSION $ECS_SHA256" ] && [ -x "$ECS/electron" ]; }
 # About 1.2 GB once installed (Chromium most of it), with room to spare for apt's downloads.
 NEED_MB=1500
 
@@ -90,7 +102,8 @@ while :; do
   [ "$(setting openh264)" = no ] && rm -f "$LIB/libopenh264.so.8" "$LIB/libopenh264.so.8.off"
   need_cisco=""; cisco_wanted && ! cisco_here && need_cisco=1
   missing=$(missing_packages)
-  if [ -z "$need_cisco" ] && [ -z "$missing" ]; then
+  need_ecs=""; ecs_wanted && ! ecs_here && need_ecs=1
+  if [ -z "$need_cisco" ] && [ -z "$missing" ] && [ -z "$need_ecs" ]; then
     say done
     exit 0
   fi
@@ -163,5 +176,26 @@ while :; do
       pause 60; continue
     fi
     rm -f "$status"
+  fi
+
+  # After the packages: it unpacks with unzip, which comes with them.
+  if [ -n "$need_ecs" ]; then
+    say downloading 0
+    tmp=$(mktemp -d -p /var/tmp)
+    zip="https://github.com/castlabs/electron-releases/releases/download/v$ECS_VERSION%2Bwvcus/electron-v$ECS_VERSION%2Bwvcus-linux-x64.zip"
+    if curl -fsSL --max-time 900 -o "$tmp/ecs.zip" "$zip" && [ "$(sha256sum "$tmp/ecs.zip" | cut -d' ' -f1)" = "$ECS_SHA256" ] \
+       && mkdir -p "$tmp/x" && unzip -q "$tmp/ecs.zip" -d "$tmp/x"; then
+      # Chromium's sandbox helper must be setuid root, or Electron won't start.
+      chown root:root "$tmp/x/chrome-sandbox" && chmod 4755 "$tmp/x/chrome-sandbox"
+      echo "$ECS_VERSION $ECS_SHA256" > "$tmp/x/.release"
+      rm -rf "$ECS.old"; [ -d "$ECS" ] && mv "$ECS" "$ECS.old"
+      mv "$tmp/x" "$ECS" && rm -rf "$ECS.old"
+      echo "$(date -Is) castLabs Electron $ECS_VERSION+wvcus from github.com/castlabs/electron-releases" >> "$LOG"
+    else
+      rm -rf "$tmp"
+      say failed "" "castLabs Electron (Cinema's browser) didn't download whole from GitHub"
+      pause 60; continue
+    fi
+    rm -rf "$tmp"
   fi
 done

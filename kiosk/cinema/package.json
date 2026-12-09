@@ -1,0 +1,7 @@
+{
+  "name": "omninput-cinema",
+  "version": "1.0.0",
+  "description": "Cinema's browser on a PC kiosk: castLabs Electron for Content Security, with Widevine from the component updater",
+  "main": "main.js",
+  "license": "MPL-2.0"
+}

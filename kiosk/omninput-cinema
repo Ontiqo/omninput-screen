@@ -1,0 +1,9 @@
+#!/bin/sh
+# This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0.
+# If a copy of the MPL was not distributed with this file, You can obtain one at https://mozilla.org/MPL/2.0/.
+# Cinema's browser on a PC kiosk (kiosk/cinema/main.js) in castLabs Electron, which omninput-codecs.sh fetches from
+# castLabs' releases the first time the screen reaches the internet. Until then it isn't here, and Cinema uses the
+# next browser it finds.
+ecs=/var/lib/omninput/cinema-ecs
+[ -x "$ecs/electron" ] || { echo "castLabs Electron isn't fetched yet ($ecs)" >&2; exit 1; }
+exec "$ecs/electron" /usr/lib/omninput/cinema "$@"
