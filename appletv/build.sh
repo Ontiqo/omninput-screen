@@ -27,7 +27,7 @@ case "$kind" in
   ios)
     rust=aarch64-apple-ios; swift_target=arm64-apple-ios17.0; sdk=iphoneos; platform=iPhoneOS ;;
   mac)
-    arch=$(uname -m); [ "$arch" = arm64 ] && rust=aarch64-apple-ios-macabi || rust=x86_64-apple-ios-macabi
+    arch=${ARCH:-$(uname -m)}; [ "$arch" = arm64 ] && rust=aarch64-apple-ios-macabi || rust=x86_64-apple-ios-macabi
     swift_target=$arch-apple-ios17.0-macabi; sdk=macosx; platform=MacOSX ;;
   *) echo "usage: build.sh sim|device|ios-sim|ios|mac"; exit 2 ;;
 esac
