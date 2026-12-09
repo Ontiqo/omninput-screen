@@ -1,6 +1,6 @@
 # This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0.
 # If a copy of the MPL was not distributed with this file, You can obtain one at https://mozilla.org/MPL/2.0/.
-# The screen apps' checks that run without a TV, on every push, on Ontiqo's own Linux runner (no GitHub minutes):
+# The screen apps' checks that run without a TV, on every push, on GitHub's runners (free for a public repository):
 # the Samsung app's logic and the LG / VIDAA / Titan / VIZIO app's logic in Node against odp's conformance host
 # (odp-check), finding computers on a made-up network, the Vega app's picture muxer, and the kiosk's scripts. odp is
 # checked out beside this repository, as the builds expect. The Android, Apple and Xbox builds need their SDKs: built
@@ -18,7 +18,7 @@ concurrency:
 
 jobs:
   linux:
-    runs-on: [self-hosted, linux-vm]
+    runs-on: ubuntu-latest
     timeout-minutes: 45
     defaults:
       run:
