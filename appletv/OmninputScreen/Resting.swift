@@ -166,14 +166,13 @@ final class Resting: UIView {
         clock.text = f.string(from: Date())
         // Against burn-in (a resting screen can stay up for hours): everything over the background moves to a new
         // place each minute, and after ten quiet minutes the screen dims, still readable.
-        let k = scale
-        drift = Resting.places[Int(Date().timeIntervalSince1970 / 60) % Resting.places.count]
-        let move = CGAffineTransform(translationX: drift.0 * k, y: drift.1 * k)
-        for v in subviews where v !== shade { v.transform = move }
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        placeMark(k)
-        CATransaction.commit()
+        // The drift is part of the layout (frames), not a transform on views whose frames the layout sets: that left the
+        // mark, placed on its own, up to 16 points off the name beside it.
+        let next = Resting.places[Int(Date().timeIntervalSince1970 / 60) % Resting.places.count]
+        if next != drift {
+            drift = next
+            setNeedsLayout()
+        }
         shade.isHidden = Date().timeIntervalSince(quietSince) < 600
     }
 
@@ -192,7 +191,13 @@ final class Resting: UIView {
     /// with the cards one under another, so the screen is filled rather than boxed.
     private var portrait: Bool { bounds.height > bounds.width * 1.05 }
     /// (A phone upright: a narrower layout still, so its text isn't too small to read.)
-    private var scale: CGFloat { bounds.width / (portrait ? (bounds.width < 600 ? 540 : 760) : 1280) }
+    /// Landscape also fits the 720-high layout into the safe height (a TV keeps its edges clear: without this the
+    /// cards, moved down by the top inset, ran under the footer, moved up by the bottom one).
+    private var scale: CGFloat {
+        let byWidth = bounds.width / (portrait ? (bounds.width < 600 ? 540 : 760) : 1280)
+        if portrait { return byWidth }
+        return min(byWidth, (bounds.height - safeAreaInsets.top - safeAreaInsets.bottom) / 720)
+    }
     /// What a phone's notch or Dynamic Island covers: the parts start below it (the background still fills).
     private var top: CGFloat { safeAreaInsets.top }
 
@@ -260,8 +265,20 @@ final class Resting: UIView {
         footer.numberOfLines = portrait ? 0 : 1
         let footerH = portrait ? footer.sizeThatFits(CGSize(width: w - 144 * k, height: .greatestFiniteMagnitude)).height : 30 * k
         footer.frame = CGRect(x: 72 * k, y: h - 40 * k - footerH - safeAreaInsets.bottom, width: w - 144 * k, height: footerH)
-        if top > 0 {
-            for v in subviews where v !== shade && v !== footer { v.frame.origin.y += top }
+        // A PIN makes the second card taller; on a TV (its safe area lifts the footer) it reached the footer line. The
+        // cards move up into the problem line's room (empty unless there is a problem) to keep a gap above the footer.
+        let cardsBottom = cards.map(\.frame.maxY).max() ?? 0
+        let overlap = cardsBottom + 16 * k - footer.frame.minY
+        if overlap > 0 {
+            let room = problem.isHidden || (problem.text ?? "").isEmpty ? cardY - 338 * k : 0
+            let lift = min(overlap, room)
+            let moved: [UIView] = cards + numbers.map { $0 as UIView } + [stepOne, stepTwo, pin, getIt]
+            for v in moved { v.frame.origin.y -= lift }
+        }
+        let dx = drift.0 * k, dy = drift.1 * k
+        for v in subviews where v !== shade {
+            v.frame.origin.x += dx
+            v.frame.origin.y += dy + (v === footer ? 0 : top)
         }
     }
 

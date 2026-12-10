@@ -8,13 +8,25 @@ import VideoToolbox
 
 @main
 final class AppDelegate: UIResponder, UIApplicationDelegate {
+    // The window belongs to the scene (SceneDelegate): apps built with the iOS and tvOS 27 SDKs must use scenes, or
+    // UIKit stops them at launch.
+    func application(_ application: UIApplication, configurationForConnecting session: UISceneSession, options: UIScene.ConnectionOptions) -> UISceneConfiguration {
+        let config = UISceneConfiguration(name: "Screen", sessionRole: session.role)
+        config.delegateClass = SceneDelegate.self
+        return config
+    }
+}
+
+/// The app's one scene: a full-screen window with the screen's controller.
+final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     var window: UIWindow?
 
-    func application(_ application: UIApplication, didFinishLaunchingWithOptions options: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
-        window = UIWindow(frame: UIScreen.main.bounds)
-        window?.rootViewController = ScreenController()
-        window?.makeKeyAndVisible()
-        return true
+    func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options: UIScene.ConnectionOptions) {
+        guard let scene = scene as? UIWindowScene else { return }
+        let window = UIWindow(windowScene: scene)
+        window.rootViewController = ScreenController()
+        window.makeKeyAndVisible()
+        self.window = window
     }
 }
 
@@ -256,6 +268,12 @@ final class ScreenController: GCEventViewController {
         }
         // Checks in the simulator (it draws nothing headless): `-OpenPairing` opens pairing at launch and logs the PIN.
         if CommandLine.arguments.contains("-OpenPairing") { odp_receiver_pairing(receiver, true) }
+        // Captures of the app's own screens: `-OpenSettings` or `-OpenRename` opens that dialog once it has drawn.
+        if CommandLine.arguments.contains("-OpenSettings") {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in self?.openSettings() }
+        } else if CommandLine.arguments.contains("-OpenRename") {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in self?.askName() }
+        }
     }
 
     private var fingerprint = ""
