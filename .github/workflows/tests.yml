@@ -86,6 +86,8 @@ jobs:
         with:
           repository: Ontiqo/odp
           path: odp
+      - name: Pillow, for the tile pictures
+        run: python -m pip install pillow
       - name: The app builds and packs
         shell: pwsh
         run: ./omninput-screen/xbox/build.ps1
