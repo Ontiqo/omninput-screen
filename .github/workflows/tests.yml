@@ -49,3 +49,43 @@ jobs:
           for f in kiosk/*.sh; do bash -n "$f"; done
           for f in kiosk/omninput-codecs.sh kiosk/omninput-network.sh kiosk/omninput-cinema kiosk/90-omninput-codecs; do sh -n "$f"; done
           node --check kiosk/cinema/main.js
+
+  android:
+    # The Google TV / Android TV / Fire TV app: odp's receiver for the three ABIs, then the app and its unit tests.
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          path: omninput-screen
+      - uses: actions/checkout@v5
+        with:
+          repository: Ontiqo/odp
+          path: odp
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - name: Rust for Android
+        run: rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android
+      - name: odp's receiver for Android
+        run: ANDROID_NDK_HOME="$ANDROID_NDK_LATEST_HOME" bash omninput-screen/android/build-native.sh
+      - name: The app builds and its unit tests pass
+        working-directory: omninput-screen/android
+        run: ./gradlew --no-daemon assembleDebug testDebugUnitTest
+
+  xbox:
+    # The Xbox app (UWP over Media Foundation): built and packed as the sideload MSIX (unsigned here).
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          path: omninput-screen
+      - uses: actions/checkout@v5
+        with:
+          repository: Ontiqo/odp
+          path: odp
+      - name: The app builds and packs
+        shell: pwsh
+        run: ./omninput-screen/xbox/build.ps1
