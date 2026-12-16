@@ -196,6 +196,8 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   const showD = run([address[1], pinD, "--show", "3", "--name", "Laptop D"]);
   await wait(2000);
   check("one picture at a time: the newest takes over", player.on.size === 1 && ui.log.some((l) => l[0] === "problem" && /one computer at a time, so Laptop D took over/.test(l[1] || "")));
+  // Kept, so the TV says it from its next start (ODP 1.5 caps.streams: the computers then combine for it).
+  check("it remembers it plays one picture at a time", storage.get("screen.streams") === "1", storage.get("screen.streams"));
   await Promise.all([showC, showD]);
   player.limit = 4;
 
