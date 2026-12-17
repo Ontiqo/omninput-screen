@@ -27,16 +27,28 @@
     </div>
     <div id="settings">
       <div class="panel">
-        <h2>This screen</h2>
+        <h2 id="paneltitle">This screen</h2>
         <div id="menu">
           <div class="item" data-do="rename">Rename this screen…</div>
           <div class="item" data-do="room" id="roomitem">Make this a meeting room's screen</div>
-          <div class="item" data-do="forget">Forget the computers paired here</div>
+          <div class="item" data-do="forget" id="forgetitem">Forget the computers paired here…</div>
+          <div class="item" data-do="about">About this screen</div>
+          <div class="item" data-do="close">Close</div>
+        </div>
+        <div id="about" style="display:none">
+          <div id="aboutlines"></div>
+          <div class="item" data-do="back">Back</div>
+        </div>
+        <div id="confirm" style="display:none">
+          <p id="confirmtext"></p>
+          <div class="item" data-do="forgetyes">Forget</div>
+          <div class="item" data-do="cancel">Cancel</div>
         </div>
         <div id="rename" style="display:none">
           <input id="newname" type="text" maxlength="40">
-          <div class="hint">Press <b>Done</b> to keep the name, <b>Back</b> to leave it.</div>
+          <div class="hint">Press <b>OK</b> to keep it, <b>Back</b> to leave it.</div>
         </div>
+        <div class="hint" id="panelhint">OK chooses · Back closes</div>
       </div>
     </div>
   </div>
@@ -51,9 +63,9 @@
   if (q.get("pin")) Ui.pin(q.get("pin"));
   if (q.get("problem")) Ui.problem(q.get("problem"));
   if (q.has("room")) Ui.room(true);
-  if (q.has("settings")) Ui.openSettings();
+  if (q.has("settings")) Ui.openSettings({ paired: 2, about: [["Version", "1.0.1"]] });
   if (q.has("dim")) document.getElementById("resting").classList.add("dim");
-  addEventListener("keydown", (e) => { if (Ui.settingsOpen()) Ui.settingsKey(e.keyCode, () => {}); else if (e.keyCode === 40) Ui.openSettings(); });
+  addEventListener("keydown", (e) => { if (Ui.settingsOpen()) Ui.settingsKey(e.keyCode, () => {}); else if (e.keyCode === 40) Ui.openSettings({ paired: 2, about: [["Version", "1.0.1"]] }); });
 </script>
 </body>
 </html>

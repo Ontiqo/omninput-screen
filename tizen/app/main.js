@@ -77,7 +77,11 @@
       return;
     }
     if (!app.showing()) {
-      if (e.keyCode === 40) Ui.openSettings();
+      if (e.keyCode === 40) {
+        let version = "";
+        try { version = tizen.application.getAppInfo().version; } catch (_) {}
+        Ui.openSettings({ paired: app.paired(), about: version ? [["Version", version]] : [] });
+      }
       else if (e.keyCode === Keys.BACK) {
         app.goodbye();
         call(() => tizen.application.getCurrentApplication().exit());

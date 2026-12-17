@@ -340,6 +340,8 @@
         screenName = name;
         tellIdentity();
       },
+      /** How many computers are paired here (kept, not a meeting room's guests). */
+      paired: () => known().length,
       /** Forgets every computer paired here: each must be added again with a PIN. */
       forgetAll() {
         storage.set("screen.known", "[]");

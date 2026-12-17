@@ -1,0 +1,56 @@
+# One resting screen and one settings panel on every screen
+
+Every screen Omninput shows on looks and works the same at rest: the TV apps (Android TV and Google TV, Apple TV,
+Samsung, LG, Titan, VIZIO, Vega), the Xbox app, and the kiosk images (PC, Pi), whose resting screen the engine draws
+(Omninput's `omninput-cast idle` and `kiosk_menu.rs`). Each platform adds only the settings it alone has. Samsung's
+app (tizen/app) is the reference drawing: `tizen/test/preview.html?pin=123456&settings` shows it in a browser.
+
+## The resting screen
+
+Laid out for 1280 x 720 and scaled to the screen (taller screens keep the layout from the top).
+
+| Part | Where | What |
+|---|---|---|
+| Mark | 72, 56, 40 square | Omninput's tile, then **Omninput** (26 px, bold) |
+| Clock | right edge less 72, 60 | HH:MM, 26 px, muted |
+| Lead | 72, 196 | "This screen is" (22 px, muted); "Meeting room" on a meeting room's screen |
+| Name | 72, 226 | the screen's name, 84 px bold, smaller until it fits 1136 px |
+| Card 1 | 72, 420, 320 x 220 | **1**, then "On your computer, open **Omninput**, then **Screens**." (20 px) |
+| Card 2 | 408, 420, 320 x 220 | **2**, then "Choose **name**. Press **OK** here if it asks for a PIN."; after OK: "Type this PIN on the computer:" and the PIN (56 px, bold, green, in two threes) |
+| Get | 908, 420, 300 x 110 | "No Omninput yet?" and omninput.app/get (link colour), 19 px |
+| Footer | 72, bottom less 44 | "Not listed? Add it by address: **address:port** · Press **▼** for this screen's settings" (18 px, muted) |
+
+- A kiosk (PC or Pi) shows the PIN without OK, as "Choose **name**, then type this PIN:": it may have no keyboard or
+  remote at all.
+- Touch screens say "Touch and hold for this screen's settings"; a Mac, "Click and hold here for this screen's settings".
+- Colours: background night #0A1016 with a green glow top left and a blue one bottom right; ink #E9F1F5, muted
+  #A3B3BD, green #2EE0A4, link #6CC9EA, cards #121C25 at 82% with a #22303B line, 18 px corners.
+- Against burn-in, everything over the background moves a little every five minutes and dims after ten idle minutes.
+
+## The settings panel
+
+Down (or Menu, or the platform's settings button) at rest opens it; a computer starting to show closes it.
+
+- A panel 560 px wide, centred, over the resting screen darkened to 40%: #121C25, a #22303B line, 18 px corners,
+  28 px inside. Title 30 px bold. Lines 24 px, 14 x 18 px inside, 12 px corners, 8 px apart; the chosen line has a
+  2 px green outline and green at 12% behind it. Under the lines, 18 px muted: "OK chooses · Back closes" ("Back goes
+  back" on a page of its own). A confirmation starts on Cancel.
+- Up and Down move (and wrap), OK chooses, Back closes (or goes back a page).
+
+The lines, in this order:
+
+1. **Rename this screen…**: a page "Rename this screen" with the name in a text field (the platform's keyboard, or a
+   keyboard plugged in, or letters chosen with the arrows where there is neither); "Press OK to keep the name, Back to
+   leave it."
+2. **Make this a meeting room's screen** / **Stop being a meeting room's screen**.
+3. The platform's own lines:
+   - kiosks: **Network: …** (cable, Wi-Fi "name", not connected; its page lists Wi-Fi networks), and **Video
+     players: …** while they are missing or being fetched;
+   - Android: **Kiosk mode: on / off**;
+   - Xbox: **Switch to *input*** for each of the monitor's named inputs;
+   - LG: **Add a computer by its address…**.
+4. **Forget the computers paired here…** (only once one is): a page "Forget the *n* computers paired here?" (or
+   "Forget *name*?"), "To show here again, each needs the PIN this screen shows.", lines **Forget** and **Cancel**.
+5. **About this screen**: a page with the name, the address and port, the app's version, and on kiosks the network
+   and the video players; Back returns.
+6. **Close**.
