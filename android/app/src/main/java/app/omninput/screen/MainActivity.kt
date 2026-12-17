@@ -727,8 +727,9 @@ class MainActivity : Activity(), OdpListener {
     }
 
     override fun onKeyLongPress(code: Int, event: KeyEvent): Boolean {
+        // At rest, holding OK opens this screen's settings, as on every screen app (SCREENS.md); meeting room is a line there.
         if (isOk(code) && !showing) {
-            setRoom(!room)
+            if (!panel.open) openSettings()
             return true
         }
         if (isOk(code) && tiles.size > 1) {
