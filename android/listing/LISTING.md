@@ -1,7 +1,9 @@
 # Google Play listing: Omninput Screen (app.omninput.screen)
 
 One listing covers Google TV, Android TV, phones and tablets. The images are in this folder: `tv-*.png` (1920x1080),
-`tv-banner-1280x720.png` (the Android TV banner), `phone-*.png` and `tablet-*.png`.
+`tv-banner-1280x720.png` (the Android TV banner), `phone-*.png` and `tablet-*.png`, `icon-512.png` and
+`feature-1024x500.png` (made in ontiqo-company `house/store/play-feature/omninput-screen`). `py tools/play.py listing`
+puts the text and images on Play.
 
 ## Store listing (English, en-AU; the same text for en-US and en-GB)
 
