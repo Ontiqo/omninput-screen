@@ -27,7 +27,7 @@ w=${QEMU_WORK:-$HOME/work/qemu-$mode}
 sudo rm -rf "$w"; mkdir -p "$w"
 if [ "$mode" = virt ] && ! ls "$cache"/qemu-armmp/linux-image-6*-armmp_*_armhf.deb >/dev/null 2>&1; then
   mkdir -p "$cache/qemu-armmp"
-  podman run --rm -v "$cache/qemu-armmp:/out" -w /out docker.io/library/debian:trixie bash -c \
+  podman run --rm -v "$cache/qemu-armmp:/out:Z" -w /out docker.io/library/debian:trixie bash -c \
     'dpkg --add-architecture armhf && apt-get update -qq && apt-get download -qq linux-image-armmp:armhf &&
      apt-get download -qq "$(dpkg-deb -f linux-image-armmp_*_armhf.deb Depends | grep -o "linux-image-[0-9.+a-z-]*armmp" | head -1):armhf"'
 fi
