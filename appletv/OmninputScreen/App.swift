@@ -87,6 +87,8 @@ final class ScreenController: GCEventViewController {
     /// Game controllers, as controllers to a computer that takes them (ODP 1.1).
     private var pads: Pads?
     private let waiting = Resting()
+    /// This screen's settings (Panel.swift), drawn over the resting screen.
+    private let panel = Panel()
     /// The computers showing here, in the order they started.
     private var tiles: [Tile] = []
     /// The same by slot, for frames on their queue.
@@ -153,6 +155,7 @@ final class ScreenController: GCEventViewController {
         code.clipsToBounds = true
         code.isHidden = true
         view.addSubview(code)
+        view.addSubview(panel)
         start()
     }
 
@@ -161,6 +164,7 @@ final class ScreenController: GCEventViewController {
         view.layer.masksToBounds = true
         stage.frame = view.bounds
         waiting.frame = view.bounds
+        panel.frame = view.bounds
         arrange()
         let size = code.intrinsicContentSize
         code.frame = CGRect(x: view.bounds.width - size.width - 48 - 60, y: view.bounds.height - size.height - 24 - 60, width: size.width + 48, height: size.height + 24)
@@ -273,6 +277,19 @@ final class ScreenController: GCEventViewController {
             DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in self?.openSettings() }
         } else if CommandLine.arguments.contains("-OpenRename") {
             DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in self?.askName() }
+        } else if CommandLine.arguments.contains("-OpenAbout") {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in self?.about() }
+        }
+        // `-SnapshotTo <name>`: the app's own drawing, as a PNG in its Documents folder, three seconds in (a simulator
+        // with no window to draw in still renders its views).
+        if let i = CommandLine.arguments.firstIndex(of: "-SnapshotTo"), i + 1 < CommandLine.arguments.count {
+            let name = CommandLine.arguments[i + 1]
+            DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in
+                guard let self, let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first else { return }
+                let image = UIGraphicsImageRenderer(bounds: self.view.bounds).image { self.view.layer.render(in: $0.cgContext) }
+                try? image.pngData()?.write(to: docs.appendingPathComponent(name))
+                checkLog("odp snapshot \(name)")
+            }
         }
     }
 
@@ -419,7 +436,7 @@ final class ScreenController: GCEventViewController {
         case "started":
             said = nil
             // The settings close: the picture has the screen and the remote.
-            if presentedViewController != nil { dismiss(animated: false) }
+            panel.close()
             waiting.isHidden = true
             let slot = UInt32(e["slot"] as? Int ?? 0)
             // A computer starting again keeps its tile; a new one gets the next (and the remote, as the receiver
@@ -489,30 +506,58 @@ final class ScreenController: GCEventViewController {
     override var prefersHomeIndicatorAutoHidden: Bool { true }
 
     @objc private func tapped(_ g: UITapGestureRecognizer) {
-        if !showing { odp_receiver_pairing(receiver, true) }
+        if !showing && !panel.isOpen { odp_receiver_pairing(receiver, true) }
     }
 
     @objc private func held(_ g: UILongPressGestureRecognizer) {
-        if !showing && g.state == .began { openSettings() }
+        if !showing && !panel.isOpen && g.state == .began { openSettings() }
     }
     #endif
 
-    /// This screen's settings: its name as computers list it, and whether it is a meeting room's screen.
-    func openSettings() {
-        guard !showing, presentedViewController == nil else { return }
-        let sheet = UIAlertController(title: "This screen", message: nil, preferredStyle: .alert)
-        sheet.addAction(UIAlertAction(title: "Rename this screen…", style: .default) { [weak self] _ in self?.askName() })
-        sheet.addAction(UIAlertAction(title: room ? "Stop being a meeting room's screen" : "Make this a meeting room's screen", style: .default) { [weak self] _ in
-            guard let self else { return }
-            self.setRoom(!self.room)
-        })
+    #if os(tvOS)
+    private let hints = (list: "Select chooses · Menu closes", page: "Select chooses · Menu goes back")
+    #elseif targetEnvironment(macCatalyst)
+    private let hints = (list: "Click a line · Esc closes", page: "Click a line · Esc goes back")
+    #else
+    private let hints = (list: "Tap a line · tap outside to close", page: "Tap a line · tap outside to close")
+    #endif
+
+    private var roomLine: String { room ? "Stop being a meeting room's screen" : "Make this a meeting room's screen" }
+    private static let forgetLine = "Forget the computers paired here…"
+
+    /// This screen's settings (omninput-screen SCREENS.md): rename, meeting room, forget the computers paired here
+    /// (once one is), about, close. `at` chooses a line by its words.
+    func openSettings(at: String? = nil) {
+        guard !showing else { return }
+        var items: [(String, () -> Void)] = [
+            ("Rename this screen…", { [weak self] in self?.askName() }),
+            (roomLine, { [weak self] in
+                guard let self else { return }
+                self.setRoom(!self.room)
+                self.openSettings(at: self.roomLine)
+            }),
+        ]
         // Forgetting is offered once a computer is paired here (a screen given away or moved to another place).
         let hosts = pairedHosts()
-        if !hosts.isEmpty {
-            sheet.addAction(UIAlertAction(title: "Forget the computers paired here…", style: .destructive) { [weak self] _ in self?.askForget(hosts) })
-        }
-        sheet.addAction(UIAlertAction(title: "Cancel", style: .cancel))
-        present(sheet, animated: true)
+        if !hosts.isEmpty { items.append((ScreenController.forgetLine, { [weak self] in self?.askForget(hosts) })) }
+        items.append(("About this screen", { [weak self] in self?.about() }))
+        items.append(("Close", { [weak self] in self?.panel.close() }))
+        let chosen = at.flatMap { a in items.firstIndex { $0.0 == a } } ?? 0
+        panel.show(Panel.Page(title: "This screen", text: nil, lines: items.map { $0.0 }, chosen: chosen, hint: hints.list),
+                   choose: { i in items[i].1() }, back: { [weak self] in self?.panel.close() })
+    }
+
+    /// About this screen: its name, address and version.
+    private func about() {
+        let info = Bundle.main.infoDictionary ?? [:]
+        let version = info["CFBundleShortVersionString"] as? String ?? "?"
+        let build = info["CFBundleVersion"] as? String ?? ""
+        let addr = address()
+        let lines = ["Name: \(waiting.screenName)", "Address: \(addr == "?" ? "not on a network" : "\(addr):\(port)")",
+                     "Omninput Screen \(version)\(build.isEmpty ? "" : " (\(build))")", "Back"]
+        panel.show(Panel.Page(title: "About this screen", text: nil, lines: lines, chosen: lines.count - 1, hint: hints.page),
+                   choose: { [weak self] _ in self?.openSettings(at: "About this screen") },
+                   back: { [weak self] in self?.openSettings(at: "About this screen") })
     }
 
     /// The computers paired here: (id, name).
@@ -523,16 +568,20 @@ final class ScreenController: GCEventViewController {
         return (info["hosts"] as? [[String: Any]] ?? []).compactMap { h in (h["id"] as? String).map { ($0, h["name"] as? String ?? "") } }
     }
 
-    /// Forgets every computer paired here, once confirmed: each needs a PIN to show here again.
+    /// Forgets every computer paired here, once confirmed (Cancel first): each needs a PIN to show here again.
     private func askForget(_ hosts: [(String, String)]) {
-        let title = hosts.count == 1 ? "Forget \(hosts[0].1)?" : "Forget the \(hosts.count) computers paired here?"
-        let ask = UIAlertController(title: title, message: "To show here again, each needs the PIN this screen shows.", preferredStyle: .alert)
-        ask.addAction(UIAlertAction(title: "Forget", style: .destructive) { [weak self] _ in
-            guard let receiver = self?.receiver else { return }
-            for (id, _) in hosts { odp_receiver_forget(receiver, id) }
-        })
-        ask.addAction(UIAlertAction(title: "Cancel", style: .cancel))
-        present(ask, animated: true)
+        let title = hosts.count == 1 ? "Forget the computer paired here?" : "Forget the \(hosts.count) computers paired here?"
+        panel.show(Panel.Page(title: title, text: "To show here again, each needs the PIN this screen shows.", lines: ["Forget", "Cancel"], chosen: 1, hint: hints.page),
+                   choose: { [weak self] i in
+                       guard let self else { return }
+                       if i == 0 {
+                           for (id, _) in hosts { odp_receiver_forget(self.receiver, id) }
+                           self.panel.close()
+                       } else {
+                           self.openSettings(at: ScreenController.forgetLine)
+                       }
+                   },
+                   back: { [weak self] in self?.openSettings(at: ScreenController.forgetLine) })
     }
 
     private func askName() {
@@ -541,20 +590,13 @@ final class ScreenController: GCEventViewController {
         #else
         let own = "this device's own name"
         #endif
-        let ask = UIAlertController(title: "Rename this screen", message: "Computers list it by this name. Leave it empty for \(own).", preferredStyle: .alert)
-        ask.addTextField { field in
-            field.text = self.waiting.screenName
-            field.placeholder = own.prefix(1).uppercased() + own.dropFirst()
-            field.autocapitalizationType = .words
-            field.returnKeyType = .done
-        }
-        ask.addAction(UIAlertAction(title: "Rename", style: .default) { [weak self, weak ask] _ in
-            guard let self else { return }
-            let name = String((ask?.textFields?.first?.text ?? "").prefix(64))
-            name.withCString { odp_receiver_rename(self.receiver, $0) }
-        })
-        ask.addAction(UIAlertAction(title: "Cancel", style: .cancel))
-        present(ask, animated: true)
+        panel.ask(title: "Rename this screen", text: "Computers list it by this name. Leave it empty for \(own).", current: waiting.screenName,
+                  keep: { [weak self] name in
+                      guard let self else { return }
+                      name.withCString { odp_receiver_rename(self.receiver, $0) }
+                      self.openSettings(at: "Rename this screen…")
+                  },
+                  back: { [weak self] in self?.openSettings(at: "Rename this screen…") })
     }
 
     #if os(iOS)
@@ -652,6 +694,10 @@ final class ScreenController: GCEventViewController {
 
     @objc private func swiped(_ g: UISwipeGestureRecognizer) {
         checkLog("odp swipe \(g.name ?? "") showing=\(tiles.count)")
+        if panel.isOpen, g.direction == .up || g.direction == .down {
+            panel.swiped(up: g.direction == .up)
+            return
+        }
         guard showing, let key = g.name.flatMap({ UInt16($0) }) else { return }
         odp_receiver_key(receiver, key, true, 0)
         odp_receiver_key(receiver, key, false, 0)
@@ -691,6 +737,8 @@ final class ScreenController: GCEventViewController {
 
     override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
         waiting.wake()
+        // The settings, while open, have the remote and the keyboard.
+        if panel.isOpen, !showing, panel.pressed(presses) { return }
         checkLog("odp press \(presses.map { "\($0.type.rawValue)" }.joined(separator: ",")) showing=\(tiles.count)")
         // Several computers showing: the centre button held moves the remote to the next one (pressed, it goes to the
         // computer as usual, when it is let go).
@@ -721,12 +769,12 @@ final class ScreenController: GCEventViewController {
         }
         guard showing else {
             // Nothing showing: Down (or Play/Pause) opens this screen's settings.
-            if presentedViewController == nil, presses.contains(where: { $0.type == .downArrow || $0.type == .playPause }) {
+            if presses.contains(where: { $0.type == .downArrow || $0.type == .playPause || $0.key?.keyCode == .keyboardDownArrow }) {
                 openSettings()
                 return
             }
             // The centre button opens pairing (held: a meeting room); Menu leaves the app as usual.
-            if presentedViewController == nil, presses.contains(where: { $0.type == .select }) {
+            if presses.contains(where: { $0.type == .select }) {
                 selectWasHold = false
                 let hold = DispatchWorkItem { [weak self] in
                     guard let self else { return }
@@ -747,6 +795,8 @@ final class ScreenController: GCEventViewController {
     private var menuWasHold = false
 
     override func pressesEnded(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
+        // The settings took the press when it began (Menu there goes back, not out of the app).
+        if panel.isOpen, !showing, !presses.contains(where: { $0.type == .select && selectHeld != nil }) { return }
         if room, showing, presses.contains(where: { $0.type == .menu }) {
             menuHeld?.cancel()
             menuHeld = nil

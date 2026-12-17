@@ -222,12 +222,14 @@ final class Resting: UIView {
         lead.frame = CGRect(x: 72 * k, y: 196 * k, width: w - 144 * k, height: 30 * k)
         name.font = font(84, .semibold)
         name.adjustsFontSizeToFitWidth = true
+        // 0 would keep it at 84 (UIKit's meaning): as small as 40 for a long name.
+        name.minimumScaleFactor = 40.0 / 84.0
         name.numberOfLines = 1
         name.frame = CGRect(x: 72 * k, y: 230 * k, width: w - 144 * k, height: 104 * k)
         problem.font = font(22)
         problem.frame = CGRect(x: 72 * k, y: 338 * k, width: w - 144 * k, height: 60 * k)
         // The three cards: two steps on the left, getting Omninput on the right.
-        let cardY = 420 * k, pad = 22 * k, cw = portrait ? w - 144 * k : 300 * k
+        let cardY = 420 * k, pad = 22 * k, cw = portrait ? w - 144 * k : 320 * k
         let inner = cw - 2 * pad
         stepOne.attributedText = Resting.rich(stepOneText, 22 * k, Resting.ink)
         stepTwo.attributedText = Resting.rich(stepTwoText, 22 * k, Resting.ink)
@@ -251,8 +253,8 @@ final class Resting: UIView {
             cards[2].frame = CGRect(x: 72 * k, y: cards[1].frame.maxY + 22 * k, width: cw, height: getH)
         } else {
             cards[0].frame = CGRect(x: 72 * k, y: cardY, width: cw, height: stepH)
-            cards[1].frame = CGRect(x: 72 * k + cw + 22 * k, y: cardY, width: cw, height: stepH)
-            cards[2].frame = CGRect(x: w - 72 * k - cw, y: cardY, width: cw, height: getH)
+            cards[1].frame = CGRect(x: 72 * k + cw + 16 * k, y: cardY, width: cw, height: stepH)
+            cards[2].frame = CGRect(x: w - 72 * k - 300 * k, y: cardY, width: 300 * k, height: getH)
         }
         for c in cards { c.layer.cornerRadius = 18 * k; c.layer.borderWidth = max(1, k) }
         for (i, n) in numbers.enumerated() { n.frame = CGRect(x: cards[i].frame.minX + pad, y: cards[i].frame.minY + pad, width: inner, height: numberH) }
