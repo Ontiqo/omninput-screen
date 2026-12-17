@@ -134,7 +134,7 @@ standby screen and the computers' lists follow); a computer with someone at it r
 
 `omninput.txt` on the boot partition (a Pi's, or a PC image's EFI partition) is read by the engine at start:
 
-- `meeting_room=yes`: a meeting room's screen (also switched at the screen itself: Menu, OK/Enter or Down on a keyboard or the TV's remote opens Settings at rest; switched there, it wins over this line). Its code always shows (in a corner while someone presents); guests
+- `meeting_room=yes`: a meeting room's screen (also switched at the screen itself: ▼ or Menu on a keyboard or the TV's remote opens the settings at rest (omninput-screen SCREENS.md); switched there, it wins over this line). Its code always shows (in a corner while someone presents); guests
   are forgotten when they stop.
 - `tv_on_when_shown=yes` (default): when a computer starts showing, the TV is turned on and switched to this input
   over HDMI-CEC ("Image View On", "Active Source"), through the kernel's `/dev/cec*` (nothing to
