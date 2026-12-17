@@ -10,6 +10,8 @@
 # Screenshots come from the emulator's console (test/out-*.png).
 #
 #   test/vvd-check.sh [vpkg]      (vega virtual-device start first, with its window; ODP_DIR: the odp repository)
+# A Debug vpkg: a Release build doesn't log the PIN. For a Release build, press OK, read the PIN off the screen and run
+# odp-check in the device by hand (vda shell "/tmp/odp-check <address>:54330 <PIN> --key 40").
 set -euo pipefail
 here=$(cd "$(dirname "$0")/.." && pwd)
 odp=${ODP_DIR:-$here/../../odp}
