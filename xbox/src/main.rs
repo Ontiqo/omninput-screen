@@ -87,8 +87,8 @@ struct App {
     opened: Option<Instant>,
     /// The settings menu at rest: open, and the line chosen.
     menu: Option<usize>,
-    /// "Forget the computers paired here" chosen once: the line asks to press A again.
-    forgetting: bool,
+    /// The settings' page (omninput-screen SCREENS.md): the list, About, or "Forget the computers paired here?".
+    page: Page,
     /// A name being typed on the console's keyboard (Rename this screen), and what it showed last.
     naming: Option<text::Entry>,
     naming_shown: String,
@@ -229,39 +229,71 @@ impl App {
         if std::env::args().any(|a| a == "--pair") {
             receiver.pairing(true);
         }
-        Ok(App { receiver, events, video, sound, pad: pad::Pad::default(), input: Default::default(), modifiers: 0, menu: std::env::args().any(|a| a == "--menu").then_some(0), forgetting: false, naming: None, naming_shown: String::new(), keep_name: None, name, pin: None, address, problem: None, showing: None, started: Vec::new(), drawn_rest: None, active: Instant::now(), opened: None, _announced: announced })
+        Ok(App { receiver, events, video, sound, pad: pad::Pad::default(), input: Default::default(), modifiers: 0, menu: std::env::args().any(|a| a == "--menu").then_some(0), page: Page::Main, naming: None, naming_shown: String::new(), keep_name: None, name, pin: None, address, problem: None, showing: None, started: Vec::new(), drawn_rest: None, active: Instant::now(), opened: None, _announced: announced })
     }
 
-    /// The settings menu's lines.
-    fn menu_lines(&self) -> Vec<String> {
-        let first = match (&self.keep_name, &self.naming) {
-            (Some(t), _) => format!("Keep the name {t}? A keeps it, B leaves it"),
-            (None, Some(e)) => format!("Name: {}_", e.text()),
-            (None, None) => "Rename this screen…".to_string(),
-        };
-        let mut lines = vec![first, format!("Meeting room: {}", if self.receiver.room() { "on" } else { "off" })];
-        // The monitor's other inputs (a computer on the same monitor lists them): the monitor goes there.
-        lines.extend(self.receiver.monitor_inputs().into_iter().map(|(_, name)| format!("Switch to {name}")));
-        // Once a computer is paired here (a console given away or moved): A twice, the second to be sure.
+    /// The settings panel's page (omninput-screen SCREENS.md, "The settings panel"): title, a sentence, lines and hint.
+    fn panel(&self) -> Panel {
+        self.panel_for(self.page)
+    }
+
+    fn panel_for(&self, page: Page) -> Panel {
         let n = self.receiver.hosts().len();
-        if n > 0 {
-            lines.push(match (self.forgetting, n) {
-                (false, _) => "Forget the computers paired here".into(),
-                (true, 1) => "Press A again to forget the computer paired here".into(),
-                (true, n) => format!("Press A again to forget the {n} computers paired here"),
-            });
+        match page {
+            Page::Main => {
+                let first = match (&self.keep_name, &self.naming) {
+                    (Some(t), _) => format!("Keep the name {t}? A keeps it, B leaves it"),
+                    (None, Some(e)) => format!("Name: {}_", e.text()),
+                    (None, None) => "Rename this screen…".to_string(),
+                };
+                let room = if self.receiver.room() { "Stop being a meeting room's screen" } else { "Make this a meeting room's screen" };
+                let mut lines = vec![first, room.to_string()];
+                // The monitor's other inputs (a computer on the same monitor lists them): the monitor goes there.
+                lines.extend(self.receiver.monitor_inputs().into_iter().map(|(_, name)| format!("Switch to {name}")));
+                // Once a computer is paired here (a console given away or moved).
+                if n > 0 {
+                    lines.push("Forget the computers paired here…".into());
+                }
+                lines.push("About this screen".into());
+                lines.push("Close".into());
+                Panel { title: "This screen".into(), text: None, lines, hint: "A chooses · B closes".into() }
+            }
+            Page::About => Panel {
+                title: "About this screen".into(),
+                text: None,
+                lines: vec![
+                    format!("Name: {}", self.name),
+                    format!("Address: {}", if self.address.is_empty() { "not on a network" } else { &self.address }),
+                    format!("Omninput Screen {}", version()),
+                    "Back".into(),
+                ],
+                hint: "A chooses · B goes back".into(),
+            },
+            Page::Forget => Panel {
+                title: if n == 1 { "Forget the computer paired here?".into() } else { format!("Forget the {n} computers paired here?") },
+                text: Some("To show here again, each needs the PIN this screen shows.".into()),
+                lines: vec!["Forget".into(), "Cancel".into()],
+                hint: "A chooses · B goes back".into(),
+            },
         }
-        lines.push("Close".into());
-        lines
     }
 
-    /// A key (or button, as its key) at rest: A or Enter asks for a PIN; Menu opens the settings, whose lines the d-pad
-    /// or arrows choose, A or Enter does, and B, Escape or Menu closes.
+    /// The list's line for an item, by what it is (the lines before it vary).
+    fn main_line(&self, item: &str) -> usize {
+        let lines = self.panel_for(Page::Main).lines;
+        lines.iter().position(|l| l == item).unwrap_or(0)
+    }
+
+    /// A key (or button, as its key) at rest: A or Enter asks for a PIN; Menu or ▼ opens the settings, whose lines the
+    /// d-pad or arrows choose, A or Enter does, and B or Escape goes back (Menu closes).
     fn at_rest(&mut self, usage: u16) {
         self.drawn_rest = None;
         let Some(chosen) = self.menu else {
             match usage {
-                0x65 => self.menu = Some(0),
+                0x65 | 0x51 => {
+                    self.page = Page::Main;
+                    self.menu = Some(0);
+                }
                 0x28 => self.receiver.pairing(true),
                 _ => {}
             }
@@ -271,8 +303,7 @@ impl App {
         if self.naming.is_some() {
             return;
         }
-        let count = self.menu_lines().len();
-        let forget_line = (!self.receiver.hosts().is_empty()).then(|| 2 + self.receiver.monitor_inputs().len());
+        let count = self.panel().lines.len();
         // A name typed and the keyboard closed: A keeps it, B (or moving away) leaves it.
         if let Some(t) = self.keep_name.take() {
             if chosen == 0 && matches!(usage, 0x28 | 0x2C) {
@@ -284,50 +315,71 @@ impl App {
                 return;
             }
         }
-        // Moving off the line (or closing) takes the "press A again" back.
-        if !(matches!(usage, 0x28 | 0x2C) && Some(chosen) == forget_line) {
-            self.forgetting = false;
-        }
         match usage {
             0x52 => self.menu = Some((chosen + count - 1) % count),
             0x51 | 0x2B => self.menu = Some((chosen + 1) % count),
-            0x29 | 0x65 => self.menu = None,
-            0x28 | 0x2C => {
-                let inputs = self.receiver.monitor_inputs();
-                if Some(chosen) == forget_line {
-                    if self.forgetting {
+            0x65 => self.menu = None,
+            // B or Escape: back to the list from a page, else closed.
+            0x29 => match self.page {
+                Page::Main => self.menu = None,
+                Page::About => {
+                    self.page = Page::Main;
+                    self.menu = Some(self.main_line("About this screen"));
+                }
+                Page::Forget => {
+                    self.page = Page::Main;
+                    self.menu = Some(self.main_line("Forget the computers paired here…"));
+                }
+            },
+            0x28 | 0x2C => match self.page {
+                Page::About => {
+                    self.page = Page::Main;
+                    self.menu = Some(self.main_line("About this screen"));
+                }
+                Page::Forget => {
+                    if chosen == 0 {
                         for (id, _) in self.receiver.hosts() {
                             self.receiver.forget(&id);
                         }
-                        self.forgetting = false;
-                        self.problem = Some(("Forgotten. To show here again, each needs the PIN this screen shows.".into(), Instant::now()));
+                        log("forgot the computers paired here");
+                        self.page = Page::Main;
                         self.menu = None;
                     } else {
-                        self.forgetting = true;
+                        self.page = Page::Main;
+                        self.menu = Some(self.main_line("Forget the computers paired here…"));
                     }
-                    return;
                 }
-                match chosen {
-                    // Rename: the console's keyboard opens with the name in it.
-                    0 => match text::Entry::start(&self.name) {
-                        Ok(e) => {
-                            self.naming_shown = e.text();
-                            self.naming = Some(e);
+                Page::Main => {
+                    let lines = self.panel().lines;
+                    let line = lines.get(chosen).cloned().unwrap_or_default();
+                    let inputs = self.receiver.monitor_inputs();
+                    if line == "Forget the computers paired here…" {
+                        self.page = Page::Forget;
+                        // Cancel first: forgetting can't be undone.
+                        self.menu = Some(1);
+                    } else if line == "About this screen" {
+                        self.page = Page::About;
+                        self.menu = Some(3);
+                    } else if chosen == 0 {
+                        // Rename: the console's keyboard opens with the name in it.
+                        match text::Entry::start(&self.name) {
+                            Ok(e) => {
+                                self.naming_shown = e.text();
+                                self.naming = Some(e);
+                            }
+                            Err(e) => {
+                                log(&format!("keyboard: {e}"));
+                                self.problem = Some(("The console's keyboard didn't open. Rename this screen from a computer: Omninput, Screens.".into(), Instant::now()));
+                            }
                         }
-                        Err(e) => {
-                            log(&format!("keyboard: {e}"));
-                            self.problem = Some(("The console's keyboard didn't open. Rename this screen from a computer: Omninput, Screens.".into(), Instant::now()));
-                        }
-                    },
-                    1 => {
+                    } else if chosen == 1 {
                         let on = !self.receiver.room();
                         self.receiver.set_room(on);
                         let _ = std::fs::write(data_dir().join("room"), if on { "on" } else { "off" });
-                    }
-                    i if i >= 2 && i - 1 <= inputs.len() => {
+                    } else if chosen >= 2 && chosen - 2 < inputs.len() {
                         // Said on the resting screen for a minute: the monitor stays here when the computer can't be
                         // reached, and a request the computer took but didn't carry out shouldn't look like nothing.
-                        let (id, input) = &inputs[i - 2];
+                        let (id, input) = &inputs[chosen - 2];
                         let owner = self.receiver.input_owner(id);
                         let line = match (self.receiver.switch_input(id), owner) {
                             (true, Some(o)) => format!("Asked {o} to switch to {input}. Still here? Check Omninput on {o}."),
@@ -338,10 +390,11 @@ impl App {
                         log(&line);
                         self.problem = Some((line, Instant::now()));
                         self.menu = None;
+                    } else {
+                        self.menu = None;
                     }
-                    _ => self.menu = None,
                 }
-            }
+            },
             _ => {}
         }
     }
@@ -510,7 +563,7 @@ impl App {
         }
         // At rest: the resting screen, redrawn when it changes and every few seconds.
         if self.showing.is_none() && self.drawn_rest.is_none_or(|t| t.elapsed() > Duration::from_secs(5)) {
-            let lines = self.menu_lines();
+            let panel = self.panel();
             let r = video::Resting {
                 name: &self.name,
                 pin: self.pin.as_deref(),
@@ -518,7 +571,7 @@ impl App {
                 problem: self.problem.as_ref().filter(|(_, at)| at.elapsed() < Duration::from_secs(60)).map(|(p, _)| p.as_str()),
                 shift: drift(),
                 dim: self.active.elapsed() > DIM_AFTER,
-                menu: self.menu.map(|i| (lines.as_slice(), i)),
+                menu: self.menu.map(|i| (&panel, i)),
                 room: self.receiver.room(),
             };
             if let Err(err) = self.video.rest(&r) {
@@ -527,6 +580,28 @@ impl App {
             self.drawn_rest = Some(Instant::now());
         }
     }
+}
+
+/// The settings' pages (omninput-screen SCREENS.md).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Page {
+    Main,
+    About,
+    Forget,
+}
+
+/// A page of the settings as drawn: its title, a sentence under it, its lines and the hint.
+pub struct Panel {
+    pub title: String,
+    pub text: Option<String>,
+    pub lines: Vec<String>,
+    pub hint: String,
+}
+
+/// This app's version, as its package says it (build.ps1 sets it), without a last ".0".
+fn version() -> String {
+    let v = option_env!("OMNINPUT_SCREEN_VERSION").unwrap_or(env!("CARGO_PKG_VERSION"));
+    v.strip_suffix(".0").filter(|s| s.matches('.').count() >= 2).unwrap_or(v).to_string()
 }
 
 fn main() {
