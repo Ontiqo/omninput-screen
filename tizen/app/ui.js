@@ -52,12 +52,31 @@ const Ui = (() => {
     $("footer").innerHTML = notListedHtml ? notListedHtml + " · " + hold : address ? "Not listed? Add it by address: <b>" + esc(address) + "</b> · " + hold : hold;
   }
 
-  // Settings: a short list moved through with Up and Down, OK to choose, Back to close.
-  let focus = 0, renaming = false;
-  const items = () => Array.from(document.querySelectorAll("#menu .item"));
+  // Settings (SCREENS.md, "The settings panel"): pages of lines moved through with Up and Down, OK to choose, Back to
+  // close or go back. The list's lines are in the page; Forget shows once a computer is paired here.
+  let focus = 0, page = "menu", renaming = false, extra = {};
+  const PAGES = ["menu", "about", "confirm", "rename"];
+  const TITLES = { menu: "This screen", about: "About this screen", confirm: "", rename: "Rename this screen" };
+  const visible = (el) => el.style.display !== "none";
+  const items = () => Array.from(document.querySelectorAll("#" + page + " .item")).filter(visible);
 
   function showFocus() {
     items().forEach((el, i) => el.classList.toggle("focus", i === focus));
+  }
+
+  function go(to, title) {
+    page = to;
+    focus = 0;
+    PAGES.forEach((p) => { $(p).style.display = p === to ? "" : "none"; });
+    $("paneltitle").textContent = title || TITLES[to];
+    $("panelhint").style.display = to === "rename" ? "none" : "";
+    $("panelhint").textContent = to === "menu" ? "OK chooses · Back closes" : "OK chooses · Back goes back";
+    showFocus();
+  }
+
+  function about() {
+    const lines = [["Name", screenName], ["Address", address || "not on a network"]].concat(extra.about || []);
+    $("aboutlines").innerHTML = lines.map(([k, v]) => "<div class=\"line\"><span>" + esc(k) + "</span>" + esc(v) + "</div>").join("");
   }
 
   const ui = {
@@ -89,13 +108,13 @@ const Ui = (() => {
       $("resting").classList.remove("dim");
     },
     settingsOpen: () => $("settings").classList.contains("open"),
-    openSettings() {
-      focus = 0;
+    /** Opens the settings; `info`: { paired: computers paired here, about: [[label, value], ...] for About }. */
+    openSettings(info) {
+      extra = info || {};
       renaming = false;
-      $("menu").style.display = "";
-      $("rename").style.display = "none";
+      $("forgetitem").style.display = extra.paired > 0 ? "" : "none";
       $("settings").classList.add("open");
-      showFocus();
+      go("menu");
     },
     closeSettings() {
       const input = $("newname");
@@ -105,33 +124,53 @@ const Ui = (() => {
     },
     /** A key while the settings are open; `act(what, value)` does what was chosen. Returns true if it was used. */
     settingsKey(code, act) {
+      const back = code === 10009 || code === 27 || code === 8;
       if (renaming) {
         // The TV's keyboard: Done (65376) or Enter keeps the name; Cancel (65385) or Back leaves it.
         if (code === 13 || code === 65376) {
           act(renaming, $("newname").value);
           ui.closeSettings();
-        } else if (code === 65385 || code === 10009 || code === 27) {
-          ui.closeSettings();
+        } else if (code === 65385 || back) {
+          $("newname").blur();
+          renaming = false;
+          go("menu");
         }
         return true;
       }
       const list = items();
       if (code === 38) focus = (focus + list.length - 1) % list.length;
       else if (code === 40) focus = (focus + 1) % list.length;
-      else if (code === 10009 || code === 27 || code === 8) { ui.closeSettings(); return true; }
-      else if (code === 13) {
-        const what = list[focus].getAttribute("data-do");
-        // Rename, or another item that takes typed text (data-hint: what to type).
-        if (what === "rename" || list[focus].hasAttribute("data-hint")) {
+      else if (back) {
+        if (page === "menu") ui.closeSettings();
+        else go("menu");
+        return true;
+      } else if (code === 13) {
+        const el = list[focus];
+        const what = el.getAttribute("data-do");
+        if (what === "rename" || el.hasAttribute("data-hint")) {
+          // Rename, or another line that takes typed text (data-hint: what to type).
           renaming = what;
-          $("menu").style.display = "none";
-          $("rename").style.display = "";
+          go("rename", what === "rename" ? TITLES.rename : el.textContent.replace(/…$/, ""));
           const input = $("newname");
           input.value = what === "rename" ? screenName : "";
-          input.placeholder = list[focus].getAttribute("data-hint") || "";
+          input.placeholder = el.getAttribute("data-hint") || "";
           input.focus();
+        } else if (what === "about") {
+          about();
+          go("about");
+        } else if (what === "forget") {
+          const n = extra.paired || 0;
+          $("confirmtext").textContent = "To show here again, each needs the PIN this screen shows.";
+          go("confirm", n === 1 ? "Forget the computer paired here?" : "Forget the " + n + " computers paired here?");
+          // Cancel first: forgetting can't be undone.
+          focus = 1;
+          showFocus();
+        } else if (what === "cancel" || what === "back") {
+          go("menu");
+        } else if (what === "close") {
+          ui.closeSettings();
         } else {
-          act(what);
+          act(what === "forgetyes" ? "forget" : what);
           ui.closeSettings();
         }
         return true;

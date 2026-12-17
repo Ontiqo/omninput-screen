@@ -128,7 +128,8 @@
       return;
     }
     if (!app.showing()) {
-      if (e.keyCode === 40) Ui.openSettings();
+      // The version as build.sh writes it into webOS's appinfo.json.
+      if (e.keyCode === 40) Ui.openSettings({ paired: app.paired(), about: [["Version", "1.0.0"]] });
       else if (isBack(e.keyCode)) {
         if (P.confirmExit) asking.open();
         else leave();
