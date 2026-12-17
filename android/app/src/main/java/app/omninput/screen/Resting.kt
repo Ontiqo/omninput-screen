@@ -78,12 +78,12 @@ class Resting(context: Context) : FrameLayout(context) {
             orientation = LinearLayout.HORIZONTAL
             // Both cards as tall as the taller one.
             addView(card("1", text(22f).apply { text = html("On your computer, open <b>Omninput</b>, then <b>Screens</b>.") }),
-                LinearLayout.LayoutParams(px(300f), LinearLayout.LayoutParams.MATCH_PARENT))
+                LinearLayout.LayoutParams(px(320f), LinearLayout.LayoutParams.MATCH_PARENT))
             addView(card("2", LinearLayout(context).apply {
                 orientation = LinearLayout.VERTICAL
                 addView(stepTwo)
                 addView(pin)
-            }), LinearLayout.LayoutParams(px(300f), LinearLayout.LayoutParams.MATCH_PARENT).apply { leftMargin = px(22f) })
+            }), LinearLayout.LayoutParams(px(320f), LinearLayout.LayoutParams.MATCH_PARENT).apply { leftMargin = px(16f) })
         }
         addView(cards, at(72f, 420f))
         addView(card(null, text(19f).apply { text = html("No Omninput yet?<br><font color='#6CC9EA'>omninput.app/get</font>") }),

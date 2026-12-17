@@ -86,6 +86,8 @@ object Receiver : OdpListener {
     }
 }
 
+private const val FORGET = "Forget the computers paired here…"
+
 class MainActivity : Activity(), OdpListener {
     private val main = Handler(Looper.getMainLooper())
     private var handle = 0L
@@ -109,8 +111,8 @@ class MainActivity : Activity(), OdpListener {
     /** Something to say on the resting screen (a computer that stopped answering, a PIN that didn't match), and since
      *  when: it goes after a minute, or once a computer pairs or shows. */
     private var said: Pair<String, Long>? = null
-    /** This screen's settings or its rename box, while open (they close when a computer starts showing). */
-    private var dialog: android.app.Dialog? = null
+    /** This screen's settings (Panel.kt), drawn over the resting screen; they close when a computer starts showing. */
+    private lateinit var panel: Panel
     /** A meeting room's screen (kept in the app's settings). */
     private var room = false
 
@@ -197,6 +199,8 @@ class MainActivity : Activity(), OdpListener {
             visibility = View.GONE
         }
         root.addView(code, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.END).apply { setMargins(0, 0, (24 * d).toInt(), (24 * d).toInt()) })
+        panel = Panel(this)
+        root.addView(panel, FrameLayout.LayoutParams(-1, -1))
         setContentView(root)
         // Ask the TV for its low-latency (game) mode over HDMI: it skips its own picture processing, which can add
         // 30-100 ms, so the cast follows the computer closely (Android 11 and later; a TV without it ignores this).
@@ -343,8 +347,7 @@ class MainActivity : Activity(), OdpListener {
             "started" -> {
                 said = null
                 // The settings close: the picture has the screen and the remote.
-                dialog?.dismiss()
-                dialog = null
+                panel.close()
                 // A cast shows even when another app is in front (a film from Cinema, the home screen).
                 startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT))
                 waiting.visibility = View.GONE
@@ -629,6 +632,8 @@ class MainActivity : Activity(), OdpListener {
     // Any key or touch wakes a dimmed resting screen (against burn-in, it dims after a quiet spell).
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         if (::waiting.isInitialized) waiting.wake()
+        // The settings, while open, have the remote.
+        if (::panel.isInitialized && panel.open && panel.key(event)) return true
         return super.dispatchKeyEvent(event)
     }
 
@@ -663,71 +668,62 @@ class MainActivity : Activity(), OdpListener {
         return true
     }
 
-    /** This screen's settings: its name as computers list it, and whether it is a meeting room's screen. */
-    private fun openSettings() {
+    private fun hosts() = runCatching { JSONObject(Odp.info(handle)).getJSONArray("hosts") }.getOrNull()
+
+    /** The settings' list (omninput-screen SCREENS.md): rename, meeting room, Kiosk mode (Android's own), forget the
+     *  computers paired here (once one is), about, close. `at` chooses a line by its words. */
+    private fun openSettings(at: String? = null) {
         if (handle == 0L || showing) return
         val roomItem = if (room) "Stop being a meeting room's screen" else "Make this a meeting room's screen"
-        // Forgetting is offered once a computer is paired here (a screen given away or moved to another place).
-        val hosts = runCatching { JSONObject(Odp.info(handle)).getJSONArray("hosts") }.getOrNull()
-        val items = mutableListOf<Pair<String, () -> Unit>>("Rename this screen…" to { askName() }, roomItem to { setRoom(!room) })
-        if ((hosts?.length() ?: 0) > 0) items += "Forget the computers paired here…" to { askForget(hosts!!) }
+        val items = mutableListOf<Pair<String, () -> Unit>>("Rename this screen…" to { askName() }, roomItem to { setRoom(!room); openSettings(roomLine()) })
         // Kiosk mode (a stick or box that should show only this): on, off, or how to make it possible.
         items += Kiosk.item(this) to {
-            if (Kiosk.owner(this)) Kiosk.set(this, !Kiosk.on(this)) else {
-                dialog = android.app.AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
-                    .setTitle("Kiosk mode").setMessage(Kiosk.HOW).setPositiveButton("OK", null).show()
+            if (Kiosk.owner(this)) {
+                Kiosk.set(this, !Kiosk.on(this))
+                openSettings(Kiosk.item(this))
+            } else {
+                val line = Kiosk.item(this)
+                panel.show(Panel.Page("Kiosk mode", Kiosk.HOW, listOf("Back"), 0, "Back goes back"), { openSettings(line) }, { openSettings(line) })
             }
         }
-        dialog = android.app.AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
-            .setTitle("This screen")
-            .setItems(items.map { it.first }.toTypedArray()) { _, which -> items[which].second() }
-            .show()
+        // Forgetting is offered once a computer is paired here (a screen given away or moved to another place).
+        val hosts = hosts()
+        if ((hosts?.length() ?: 0) > 0) items += FORGET to { askForget(hosts!!) }
+        items += "About this screen" to { about() }
+        items += "Close" to { panel.close() }
+        val chosen = at?.let { a -> items.indexOfFirst { it.first == a } }?.takeIf { it >= 0 } ?: 0
+        panel.show(Panel.Page("This screen", null, items.map { it.first }, chosen, if (touchDevice) "Tap a line · tap outside to close" else "OK chooses · Back closes"),
+            { i -> items[i].second() }, { panel.close() })
     }
 
-    /** Forgets every computer paired here, once confirmed: each needs a PIN to show here again. */
+    private fun roomLine() = if (room) "Stop being a meeting room's screen" else "Make this a meeting room's screen"
+
+    /** About this screen: its name, address and version. */
+    private fun about() {
+        val name = runCatching { JSONObject(Odp.info(handle)).getString("name") }.getOrDefault("")
+        val version = runCatching { packageManager.getPackageInfo(packageName, 0).versionName }.getOrNull() ?: "?"
+        val lines = listOf("Name: $name", "Address: ${address()}", "Omninput Screen $version", "Back")
+        panel.show(Panel.Page("About this screen", null, lines, lines.size - 1, "OK chooses · Back goes back"),
+            { openSettings("About this screen") }, { openSettings("About this screen") })
+    }
+
+    /** Forgets every computer paired here, once confirmed (Cancel first): each needs a PIN to show here again. */
     private fun askForget(hosts: org.json.JSONArray) {
         val n = hosts.length()
-        dialog = android.app.AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
-            .setTitle(if (n == 1) "Forget ${hosts.getJSONObject(0).optString("name")}?" else "Forget the $n computers paired here?")
-            .setMessage("To show here again, each needs the PIN this screen shows.")
-            .setPositiveButton("Forget") { _, _ ->
-                for (i in 0 until n) Odp.forget(handle, hosts.getJSONObject(i).getString("id"))
-            }
-            .setNegativeButton("Cancel", null)
-            .show()
+        panel.show(Panel.Page(if (n == 1) "Forget the computer paired here?" else "Forget the $n computers paired here?",
+            "To show here again, each needs the PIN this screen shows.", listOf("Forget", "Cancel"), 1, "OK chooses · Back goes back"),
+            { i ->
+                if (i == 0) {
+                    for (j in 0 until n) Odp.forget(handle, hosts.getJSONObject(j).getString("id"))
+                    panel.close()
+                } else openSettings(FORGET)
+            }, { openSettings(FORGET) })
     }
 
     private fun askName() {
         val current = runCatching { JSONObject(Odp.info(handle)).getString("name") }.getOrDefault("")
-        val d = resources.displayMetrics.density
-        val field = android.widget.EditText(this).apply {
-            setText(current)
-            setSelection(current.length)
-            isSingleLine = true
-            hint = "The TV's own name"
-            filters = arrayOf(android.text.InputFilter.LengthFilter(64))
-        }
-        val box = FrameLayout(this).apply {
-            setPadding((24 * d).toInt(), (8 * d).toInt(), (24 * d).toInt(), 0)
-            addView(field)
-        }
-        val dialog = android.app.AlertDialog.Builder(this, android.R.style.Theme_DeviceDefault_Dialog_Alert)
-            .setTitle("Rename this screen")
-            .setMessage("Computers list it by this name. Leave it empty for the TV's own name.")
-            .setView(box)
-            .setPositiveButton("Rename") { _, _ -> Odp.rename(handle, field.text.toString()) }
-            .setNegativeButton("Cancel", null)
-            .show()
-        this.dialog = dialog
-        // The keyboard's done key renames too (one step with a remote).
-        field.imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_DONE
-        field.setOnEditorActionListener { _, action, _ ->
-            if (action != android.view.inputmethod.EditorInfo.IME_ACTION_DONE) return@setOnEditorActionListener false
-            Odp.rename(handle, field.text.toString())
-            dialog.dismiss()
-            true
-        }
-        field.requestFocus()
+        panel.ask("Rename this screen", "Computers list it by this name. Leave it empty for the device's own name.", current,
+            { typed -> Odp.rename(handle, typed); openSettings("Rename this screen…") }, { openSettings("Rename this screen…") })
     }
 
     override fun onKeyLongPress(code: Int, event: KeyEvent): Boolean {
