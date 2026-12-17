@@ -35,6 +35,8 @@ Down (or Menu, or the platform's settings button) at rest opens it; a computer s
   28 px inside. Title 30 px bold. Lines 24 px, 14 x 18 px inside, 12 px corners, 8 px apart; the chosen line has a
   2 px green outline and green at 12% behind it. Under the lines, 18 px muted: "OK chooses · Back closes" ("Back goes
   back" on a page of its own). A confirmation starts on Cancel.
+  The hint names the platform's own buttons: "A chooses · B closes" on Xbox, "Select chooses · Menu closes" on
+  Apple TV, "Tap a line · tap outside to close" on a tablet or phone, "Click a line · Esc closes" on a Mac.
 - Up and Down move (and wrap), OK chooses, Back closes (or goes back a page).
 
 The lines, in this order:
