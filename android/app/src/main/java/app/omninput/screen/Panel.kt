@@ -132,6 +132,8 @@ class Panel(context: Context) : FrameLayout(context) {
             KeyEvent.KEYCODE_SETTINGS, KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT)
         if (!handled || lines.isEmpty() && code != KeyEvent.KEYCODE_BACK) return handled
         if (event.action != KeyEvent.ACTION_DOWN) return true
+        // A held OK (the hold that opened this panel, or a long press) chooses nothing; Up and Down still repeat.
+        if (event.repeatCount > 0 && code != KeyEvent.KEYCODE_DPAD_UP && code != KeyEvent.KEYCODE_DPAD_DOWN) return true
         when (code) {
             KeyEvent.KEYCODE_DPAD_UP -> pick((chosen + lines.size - 1) % lines.size)
             KeyEvent.KEYCODE_DPAD_DOWN -> pick((chosen + 1) % lines.size)
