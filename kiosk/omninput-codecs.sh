@@ -176,6 +176,9 @@ while :; do
       pause 60; continue
     fi
     rm -f "$status"
+    # The screen may have scanned its plugins while apt was half-way (libav before libblas was configured): those
+    # failures are remembered in the registry, so it is made afresh now that everything is in place.
+    rm -f /var/lib/omninput/.cache/gstreamer-1.0/registry.*.bin
   fi
 
   # After the packages: it unpacks with unzip, which comes with them.
