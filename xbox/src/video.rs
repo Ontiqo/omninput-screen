@@ -59,8 +59,8 @@ pub struct Resting<'a> {
     /// Against burn-in: the layout's drift (in the 1280 x 720 layout's units), and dimmed after a quiet spell.
     pub shift: (f32, f32),
     pub dim: bool,
-    /// The settings menu, when open: its lines and the one chosen.
-    pub menu: Option<(&'a [String], usize)>,
+    /// The settings panel, when open: its page and the line chosen.
+    pub menu: Option<(&'a crate::Panel, usize)>,
     /// A meeting room's screen: anyone in the room may show on it with the PIN.
     pub room: bool,
 }
@@ -292,10 +292,12 @@ impl Video {
             let now = windows::Win32::System::SystemInformation::GetLocalTime();
             let hour = if now.wHour % 12 == 0 { 12 } else { now.wHour % 12 };
             text(&format!("{hour}:{:02} {}", now.wMinute, if now.wHour < 12 { "am" } else { "pm" }), 900.0, 62.0, 26.0, false, muted, 308.0, true)?;
-            text("This screen is", 72.0, 196.0, 22.0, false, muted, 0.0, false)?;
-            text(r.name, 72.0, 222.0, 84.0, true, ink, 0.0, false)?;
+            text(if r.room { "Meeting room" } else { "This screen is" }, 72.0, 196.0, 22.0, false, muted, 0.0, false)?;
+            // The name as large as fits (Segoe UI Bold: about 0.6 of its size a character), 84 at most.
+            let size = (1136.0 / (r.name.chars().count().max(1) as f32 * 0.6)).clamp(40.0, 84.0);
+            text(r.name, 72.0, 222.0 + (84.0 - size) * 0.5, size, true, ink, 1136.0, false)?;
             if let Some(p) = r.problem {
-                text(p, 72.0, 334.0, 22.0, false, 0xFFB4A8, 0.0, false)?;
+                text(p, 72.0, 340.0, 20.0, false, 0xF5C26B, 1136.0, false)?;
             }
             // Two cards for the steps, and one on the right for getting Omninput.
             card(72.0, 420.0, 300.0, 212.0)?;
@@ -313,30 +315,50 @@ impl Video {
             card(908.0, 420.0, 300.0, 96.0)?;
             text("No Omninput yet?", 930.0, 440.0, 19.0, false, ink, 256.0, false)?;
             text("omninput.app/get", 930.0, 466.0, 19.0, false, link, 256.0, false)?;
-            if r.room {
-                text("Meeting room: anyone here can show with the PIN.", 72.0, 368.0, 22.0, false, green, 0.0, false)?;
+            let footer = "Press ▼ for this screen's settings";
+            if r.address.is_empty() {
+                text(footer, 72.0, 654.0, 18.0, false, muted, 0.0, false)?;
+            } else {
+                text(&format!("Not listed? Add it by address: {} · {footer}", r.address), 72.0, 654.0, 18.0, false, muted, 0.0, false)?;
             }
-            // The settings: the way in, or the menu itself (the d-pad or arrows choose, A or Enter does it, B goes back).
-            match r.menu {
-                None => text("Menu button: settings", 930.0, 540.0, 19.0, false, muted, 256.0, false)?,
-                Some((lines, chosen)) => {
-                    let ch = 64.0 + lines.len() as f32 * 44.0;
-                    card(908.0, 420.0 - ch - 20.0, 300.0, ch)?;
-                    text("Settings", 930.0, 420.0 - ch, 19.0, true, muted, 256.0, false)?;
-                    for (i, line) in lines.iter().enumerate() {
-                        let y = 420.0 - ch + 36.0 + i as f32 * 44.0;
-                        if i == chosen {
-                            let shape = D2D1_ROUNDED_RECT { rect: D2D_RECT_F { left: 918.0 * k, top: (y - 6.0) * k, right: 1198.0 * k, bottom: (y + 34.0) * k }, radiusX: 10.0 * k, radiusY: 10.0 * k };
-                            let pick = self.d2d.CreateSolidColorBrush(&rgba(0x2EE0A4, 0.22), None).map_err(e("brush"))?;
-                            self.d2d.FillRoundedRectangle(&shape, &pick);
-                        }
-                        text(line, 930.0, y, 21.0, i == chosen, ink, 256.0, false)?;
-                    }
-                    text("A: choose   B: back", 930.0, 540.0, 19.0, false, muted, 256.0, false)?;
+            // The settings panel (omninput-screen SCREENS.md): the resting screen darkened, a 560-wide panel centred on
+            // it with its title, a sentence, the lines (the chosen one outlined in green) and the hint.
+            if let Some((p, chosen)) = r.menu {
+                self.d2d.SetTransform(&windows_numerics::Matrix3x2 { M11: 1.0, M12: 0.0, M21: 0.0, M22: 1.0, M31: 0.0, M32: 0.0 });
+                let shade = self.d2d.CreateSolidColorBrush(&rgba(0x000000, 0.6), None).map_err(e("brush"))?;
+                self.d2d.FillRectangle(&D2D_RECT_F { left: 0.0, top: 0.0, right: w, bottom: h }, &shade);
+                let (x, pw, pad) = (360.0, 560.0, 28.0);
+                let (size, step) = if p.lines.len() > 7 { (19.0, 42.0) } else { (24.0, 60.0) };
+                let text_lines = p.text.as_ref().map_or(0.0, |t| (t.chars().count() as f32 / 46.0).ceil());
+                let text_h = if text_lines > 0.0 { text_lines * 27.0 + 10.0 } else { 0.0 };
+                let ph = pad + 36.0 + 18.0 + text_h + p.lines.len() as f32 * step - 8.0 + 14.0 + 24.0 + pad;
+                let y = ((720.0 - ph) / 2.0).max(16.0);
+                let shape = D2D1_ROUNDED_RECT { rect: D2D_RECT_F { left: x * k, top: y * k, right: (x + pw) * k, bottom: (y + ph) * k }, radiusX: 18.0 * k, radiusY: 18.0 * k };
+                let fill = self.d2d.CreateSolidColorBrush(&colour(0x121C25), None).map_err(e("brush"))?;
+                let edge = self.d2d.CreateSolidColorBrush(&colour(0x22303B), None).map_err(e("brush"))?;
+                self.d2d.FillRoundedRectangle(&shape, &fill);
+                self.d2d.DrawRoundedRectangle(&shape, &edge, k.max(1.0), None);
+                let title_size = ((pw - 2.0 * pad) / (p.title.chars().count().max(1) as f32 * 0.6)).clamp(20.0, 30.0);
+                text(&p.title, x + pad, y + pad + (30.0 - title_size) * 0.6, title_size, true, ink, pw - 2.0 * pad, false)?;
+                let mut at = y + pad + 36.0 + 18.0;
+                if let Some(t) = &p.text {
+                    text(t, x + pad + 18.0, at, 20.0, false, muted, pw - 2.0 * pad - 18.0, false)?;
+                    at += text_h;
                 }
-            }
-            if !r.address.is_empty() {
-                text(&format!("Not listed? Add it by address: {}", r.address), 72.0, 654.0, 18.0, false, muted, 0.0, false)?;
+                let row = step - 8.0;
+                for (i, line) in p.lines.iter().enumerate() {
+                    let top = at + i as f32 * step;
+                    if i == chosen {
+                        let pick = D2D1_ROUNDED_RECT { rect: D2D_RECT_F { left: (x + pad) * k, top: top * k, right: (x + pw - pad) * k, bottom: (top + row) * k }, radiusX: 12.0 * k, radiusY: 12.0 * k };
+                        let tint = self.d2d.CreateSolidColorBrush(&rgba(green, 0.12), None).map_err(e("brush"))?;
+                        let ring = self.d2d.CreateSolidColorBrush(&colour(green), None).map_err(e("brush"))?;
+                        self.d2d.FillRoundedRectangle(&pick, &tint);
+                        self.d2d.DrawRoundedRectangle(&pick, &ring, 2.0 * k.max(1.0), None);
+                    }
+                    text(line, x + pad + 18.0, top + (row - size * 1.33) / 2.0, size, false, ink, pw - 2.0 * pad - 36.0, false)?;
+                }
+                at += p.lines.len() as f32 * step - 8.0 + 14.0;
+                text(&p.hint, x + pad, at, 18.0, false, muted, pw - 2.0 * pad, false)?;
             }
             self.d2d.SetTransform(&windows_numerics::Matrix3x2 { M11: 1.0, M12: 0.0, M21: 0.0, M22: 1.0, M31: 0.0, M32: 0.0 });
             // After a quiet spell: dimmed, still readable (a button brings it back).

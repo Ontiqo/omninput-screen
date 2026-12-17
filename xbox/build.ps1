@@ -14,6 +14,8 @@ $ErrorActionPreference = "Continue"
 $here = $PSScriptRoot
 # A UWP app runs in an app container; the C runtime goes inside the executable (no framework package needed).
 $env:RUSTFLAGS = "-C target-feature=+crt-static -C link-arg=/APPCONTAINER"
+# The settings' About shows it.
+$env:OMNINPUT_SCREEN_VERSION = $Version
 cargo build --release --target x86_64-pc-windows-msvc --manifest-path "$here\Cargo.toml"
 if ($LASTEXITCODE) { throw "cargo build failed" }
 python "$here\..\tools\make-xbox-assets.py"
