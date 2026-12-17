@@ -5,7 +5,7 @@
 // side by side, the settings, and the remote and game controllers back to the computer shown. The protocol is
 // odp's reference receiver in the OdpReceiver Turbo Module, as on Android TV, Apple TV and Xbox.
 import React, {useCallback, useEffect, useMemo, useRef, useState} from 'react';
-import {DeviceEventEmitter, Dimensions, StyleSheet, Text, TextInput, View} from 'react-native';
+import {DeviceEventEmitter, Dimensions, Image, StyleSheet, Text, TextInput, View} from 'react-native';
 import {
   AsyncStorage,
   useGamepadEventHandler,
@@ -19,10 +19,22 @@ import {Picture} from './Picture';
 import {padEvent, PadState, remoteUsage, restingPad} from './keys';
 
 type Tile = {slot: number; host: string; region?: {x: number; y: number; w: number; h: number} | null};
-type Item = 'rename' | 'room' | 'forget';
+type Item = 'rename' | 'room' | 'forget' | 'about' | 'close';
+// The settings' pages (omninput-screen SCREENS.md, "The settings panel").
+type Page = 'main' | 'about' | 'forget' | 'rename';
 
 const HOLD_MS = 800;
 const DEFAULT_NAME = 'Fire TV';
+const VERSION: string = require('../package.json').version;
+// omninput-screen SCREENS.md's colours.
+const C = {night: '#0A1016', ink: '#E9F1F5', muted: '#A3B3BD', green: '#2EE0A4', link: '#6CC9EA', card: 'rgba(18,28,37,0.82)', line: '#22303B', amber: '#F5C26B'};
+// The layout is SCREENS.md's 1280 x 720; Vega lays a 1080p screen out in 960 x 540 units.
+const K = Dimensions.get('window').width / 1280;
+const u = (n: number) => n * K;
+const hhmm = () => {
+  const d = new Date();
+  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+};
 
 function caps() {
   const {width, height} = Dimensions.get('screen');
@@ -53,16 +65,19 @@ export const App = () => {
   const [tiles, setTiles] = useState<Tile[]>([]);
   const [focused, setFocused] = useState(0);
   const [settings, setSettings] = useState(false);
+  const [page, setPage] = useState<Page>('main');
   const [item, setItem] = useState(0);
-  const [renaming, setRenaming] = useState(false);
   const [newName, setNewName] = useState('');
+  const [paired, setPaired] = useState(0);
+  const [clock, setClock] = useState(hhmm());
+  const renaming = page === 'rename';
 
   const pictures = useRef(new Map<number, Picture>());
   const info = useRef({port: 0, fingerprint: '', paired: false});
   const held = useRef<{timer: ReturnType<typeof setTimeout> | null; fired: boolean}>({timer: null, fired: false});
   const pads = useRef(new Map<string, {index: number; state: PadState}>());
-  const state = useRef({tiles, focused, settings, room, name});
-  state.current = {tiles, focused, settings, room, name};
+  const state = useRef({tiles, focused, settings, room, name, page});
+  state.current = {tiles, focused, settings, room, name, page};
   const showing = tiles.length > 0;
   const back = useKeplerBackHandler();
 
@@ -77,6 +92,7 @@ export const App = () => {
       if (!raw) return;
       const v = JSON.parse(raw);
       info.current = {port: v.port, fingerprint: v.fingerprint, paired: (v.hosts || []).length > 0};
+      setPaired((v.hosts || []).length);
       setName(v.name || DEFAULT_NAME);
       const ip = OdpReceiver.address();
       setAddress(ip ? `${ip}:${v.port}` : '');
@@ -182,12 +198,22 @@ export const App = () => {
     };
   }, [focus, readInfo, setRoom]);
 
-  // Back: Escape on the computer while a picture shows, closes the settings, else leaves the app.
+  // The clock on the resting screen.
+  useEffect(() => {
+    const t = setInterval(() => setClock(hhmm()), 15000);
+    return () => clearInterval(t);
+  }, []);
+
+  // Back: Escape on the computer while a picture shows; in the settings, back to the list from a page, else closed;
+  // at rest, leaves the app.
   useEffect(() => {
     const sub = back.addEventListener('backPress', () => {
       if (state.current.settings) {
-        setSettings(false);
-        setRenaming(false);
+        if (state.current.page === 'main') setSettings(false);
+        else {
+          setPage('main');
+          setItem(0);
+        }
         return true;
       }
       return state.current.tiles.length > 0;
@@ -199,26 +225,47 @@ export const App = () => {
     () => [
       {id: 'rename', label: 'Rename this screen…'},
       {id: 'room', label: room ? "Stop being a meeting room's screen" : "Make this a meeting room's screen"},
-      {id: 'forget', label: 'Forget the computers paired here'},
+      ...(paired > 0 ? [{id: 'forget' as Item, label: 'Forget the computers paired here…'}] : []),
+      {id: 'about', label: 'About this screen'},
+      {id: 'close', label: 'Close'},
     ],
-    [room],
+    [room, paired],
   );
+  const about = [`Name: ${name}`, `Address: ${address || 'not on a network'}`, `Omninput Screen ${VERSION}`, 'Back'];
+  const lines = page === 'about' ? about : page === 'forget' ? ['Forget', 'Cancel'] : items.map((i) => i.label);
 
-  const choose = (id: Item) => {
-    if (id === 'rename') {
-      setNewName(name);
-      setRenaming(true);
+  const toMain = (id: Item) => {
+    setPage('main');
+    setItem(Math.max(0, items.findIndex((i) => i.id === id)));
+  };
+
+  const choose = (i: number) => {
+    if (page === 'about') return toMain('about');
+    if (page === 'forget') {
+      if (i === 0) {
+        try {
+          const v = JSON.parse(OdpReceiver.info() || '{}');
+          for (const h of v.hosts || []) OdpReceiver.forget(h.id);
+        } catch {}
+        readInfo();
+        setPage('main');
+        setSettings(false);
+      } else toMain('forget');
       return;
     }
-    if (id === 'room') setRoom(!room);
-    if (id === 'forget') {
-      try {
-        const v = JSON.parse(OdpReceiver.info() || '{}');
-        for (const h of v.hosts || []) OdpReceiver.forget(h.id);
-      } catch {}
-      readInfo();
-    }
-    setSettings(false);
+    const id = items[i]?.id;
+    if (id === 'rename') {
+      setNewName(name);
+      setPage('rename');
+    } else if (id === 'room') setRoom(!room);
+    else if (id === 'forget') {
+      setPage('forget');
+      // Cancel first: forgetting can't be undone.
+      setItem(1);
+    } else if (id === 'about') {
+      setPage('about');
+      setItem(about.length - 1);
+    } else setSettings(false);
   };
 
   const sendKey = (usage: number) => {
@@ -233,15 +280,17 @@ export const App = () => {
     const s = state.current;
     if (s.settings) {
       if (renaming || !down) return;
-      if (type === 'up') setItem((i) => (i + items.length - 1) % items.length);
-      else if (type === 'down') setItem((i) => (i + 1) % items.length);
-      else if (type === 'select') choose(items[item].id);
+      if (type === 'up') setItem((i) => (i + lines.length - 1) % lines.length);
+      else if (type === 'down') setItem((i) => (i + 1) % lines.length);
+      else if (type === 'select') choose(item);
+      else if (type === 'playpause') setSettings(false);
       return;
     }
     if (!s.tiles.length) {
       // At rest: OK shows the PIN (held: a meeting room's screen); Down or Play/Pause opens the settings.
       if ((type === 'down' || type === 'playpause') && down) {
         setItem(0);
+        setPage('main');
         setSettings(true);
       } else if (type === 'select' && down) {
         held.current.fired = false;
@@ -335,50 +384,101 @@ export const App = () => {
     );
   }
 
+  const dim = settings ? 0.4 : 1;
+  const title =
+    page === 'about'
+      ? 'About this screen'
+      : page === 'forget'
+        ? paired === 1
+          ? 'Forget the computer paired here?'
+          : `Forget the ${paired} computers paired here?`
+        : page === 'rename'
+          ? 'Rename this screen'
+          : 'This screen';
+  const hint = page === 'main' ? 'OK chooses · Back closes' : page === 'rename' ? 'Enter keeps the name · Back leaves it' : 'OK chooses · Back goes back';
+  const step = lines.length > 7 ? {size: 19, gap: 42} : {size: 24, gap: 60};
+  // The name as large as fits 1136 wide, 84 at most.
+  const nameSize = Math.max(40, Math.min(84, 1136 / (Math.max(1, name.length) * 0.62)));
   return (
     <View style={styles.rest}>
-      <Text style={styles.brand}>Omninput</Text>
-      <View style={styles.middle}>
-        <Text style={styles.lead}>{room ? 'Meeting room' : 'This screen is'}</Text>
-        <Text style={styles.name}>{name}</Text>
-        {pin ? (
-          <>
-            <Text style={styles.step}>Type this PIN on the computer:</Text>
-            <Text style={styles.pin}>{pin.slice(0, 3) + ' ' + pin.slice(3)}</Text>
-          </>
-        ) : (
-          <Text style={styles.step}>
-            On your computer, open Omninput, then Screens. Choose {name}. Press OK here if it asks for a PIN.
+      <View style={{opacity: dim, flex: 1}}>
+        <View style={[styles.at, {left: u(72), top: u(56), flexDirection: 'row', alignItems: 'center'}]}>
+          <Image source={require('./omninput-tile.png')} style={{width: u(40), height: u(40), borderRadius: u(8)}} />
+          <Text style={[styles.bold, {color: C.ink, fontSize: u(26), marginLeft: u(14)}]}>Omninput</Text>
+        </View>
+        <Text style={[styles.at, {right: u(72), top: u(60), color: C.muted, fontSize: u(26)}]}>{clock}</Text>
+        <Text style={[styles.at, {left: u(72), top: u(196), color: C.muted, fontSize: u(22)}]}>{room ? 'Meeting room' : 'This screen is'}</Text>
+        <Text numberOfLines={1} style={[styles.at, styles.bold, {left: u(72), top: u(222 + (84 - nameSize) * 0.5), width: u(1136), color: C.ink, fontSize: u(nameSize)}]}>
+          {name}
+        </Text>
+        {problem ? <Text style={[styles.at, {left: u(72), top: u(340), width: u(1136), color: C.amber, fontSize: u(20)}]}>{problem}</Text> : null}
+        <View style={[styles.at, styles.card, {left: u(72), top: u(420), width: u(320), height: u(220)}]}>
+          <Text style={[styles.bold, {color: C.green, fontSize: u(34)}]}>1</Text>
+          <Text style={{color: C.ink, fontSize: u(20), marginTop: u(14)}}>
+            On your computer, open <Text style={styles.bold}>Omninput</Text>, then <Text style={styles.bold}>Screens</Text>.
           </Text>
-        )}
-        {problem ? <Text style={styles.problem}>{problem}</Text> : null}
-      </View>
-      <Text style={styles.footer}>
-        {(address ? `Not listed? Add it by address: ${address} · ` : '') + "Press ▼ for this screen's settings"}
-      </Text>
-      {settings ? (
-        <View style={styles.settings}>
-          <Text style={styles.settingsTitle}>This screen's settings</Text>
-          {renaming ? (
-            <TextInput
-              style={styles.input}
-              value={newName}
-              autoFocus
-              onChangeText={setNewName}
-              onSubmitEditing={() => {
-                OdpReceiver.rename(newName.trim());
-                setRenaming(false);
-                setSettings(false);
-                readInfo();
-              }}
-            />
+        </View>
+        <View style={[styles.at, styles.card, {left: u(408), top: u(420), width: u(320), height: u(220)}]}>
+          <Text style={[styles.bold, {color: C.green, fontSize: u(34)}]}>2</Text>
+          {pin ? (
+            <>
+              <Text style={{color: C.ink, fontSize: u(20), marginTop: u(14)}}>Type this PIN on the computer:</Text>
+              <Text style={[styles.bold, {color: C.green, fontSize: u(56), marginTop: u(4)}]}>{pin.slice(0, 3) + ' ' + pin.slice(3)}</Text>
+            </>
           ) : (
-            items.map((it, i) => (
-              <Text key={it.id} style={[styles.item, i === item ? styles.itemFocused : null]}>
-                {it.label}
-              </Text>
-            ))
+            <Text style={{color: C.ink, fontSize: u(20), marginTop: u(14)}}>
+              Choose <Text style={styles.bold}>{name}</Text>. Press <Text style={styles.bold}>OK</Text> here if it asks for a PIN.
+            </Text>
           )}
+        </View>
+        <View style={[styles.at, styles.card, {left: u(908), top: u(420), width: u(300), height: u(110)}]}>
+          <Text style={{color: C.ink, fontSize: u(19)}}>No Omninput yet?</Text>
+          <Text style={{color: C.link, fontSize: u(19), marginTop: u(4)}}>omninput.app/get</Text>
+        </View>
+        <Text style={[styles.at, {left: u(72), top: u(654), color: C.muted, fontSize: u(18)}]}>
+          {address ? (
+            <>
+              Not listed? Add it by address: <Text style={styles.bold}>{address}</Text> ·{' '}
+            </>
+          ) : null}
+          Press <Text style={styles.bold}>▼</Text> for this screen's settings
+        </Text>
+      </View>
+      {settings ? (
+        <View style={[styles.at, {left: u(360), width: u(560), top: 0, bottom: 0, justifyContent: 'center'}]}>
+          <View style={styles.panel}>
+            <Text numberOfLines={1} adjustsFontSizeToFit style={[styles.bold, {color: C.ink, fontSize: u(30), marginBottom: u(18)}]}>
+              {title}
+            </Text>
+            {page === 'forget' ? (
+              <Text style={{color: C.muted, fontSize: u(20), marginLeft: u(18), marginBottom: u(10)}}>
+                To show here again, each needs the PIN this screen shows.
+              </Text>
+            ) : null}
+            {renaming ? (
+              <TextInput
+                style={[styles.line, styles.chosen, {color: C.ink, fontSize: u(24)}]}
+                value={newName}
+                autoFocus
+                onChangeText={setNewName}
+                onSubmitEditing={() => {
+                  const n = newName.trim();
+                  if (n) OdpReceiver.rename(n);
+                  toMain('rename');
+                  readInfo();
+                }}
+              />
+            ) : (
+              lines.map((l, i) => (
+                <View key={l} style={[styles.line, {height: u(step.gap - 8), marginBottom: u(8)}, i === item ? styles.chosen : null]}>
+                  <Text numberOfLines={1} style={{color: C.ink, fontSize: u(step.size)}}>
+                    {l}
+                  </Text>
+                </View>
+              ))
+            )}
+            <Text style={{color: C.muted, fontSize: u(18), marginTop: u(6)}}>{hint}</Text>
+          </View>
         </View>
       ) : null}
     </View>
@@ -390,19 +490,11 @@ const styles = StyleSheet.create({
   tile: {position: 'absolute'},
   focused: {borderWidth: 2, borderColor: '#4C9BFF'},
   video: {flex: 1},
-  // Vega lays a 1080p screen out in 960 x 540 units.
-  rest: {flex: 1, backgroundColor: '#0A1016', paddingHorizontal: 64, paddingVertical: 36},
-  brand: {color: '#7F8A96', fontSize: 15},
-  middle: {flex: 1, justifyContent: 'center'},
-  lead: {color: '#9AA5B1', fontSize: 18},
-  name: {color: '#FFFFFF', fontSize: 44, fontWeight: '600', marginBottom: 20},
-  step: {color: '#D6DCE2', fontSize: 18, marginBottom: 6, maxWidth: 720},
-  pin: {color: '#FFFFFF', fontSize: 64, fontWeight: '700', letterSpacing: 4},
-  problem: {color: '#FFB86B', fontSize: 16, marginTop: 12, maxWidth: 720},
-  footer: {color: '#7F8A96', fontSize: 14},
-  settings: {position: 'absolute', right: 40, top: 60, width: 400, backgroundColor: '#18222D', borderRadius: 8, padding: 16},
-  settingsTitle: {color: '#9AA5B1', fontSize: 15, marginBottom: 8},
-  item: {color: '#D6DCE2', fontSize: 17, paddingVertical: 7, paddingHorizontal: 8, borderRadius: 4},
-  itemFocused: {backgroundColor: '#2D5B91', color: '#FFFFFF'},
-  input: {color: '#FFFFFF', fontSize: 18, borderBottomWidth: 1, borderColor: '#4C9BFF', paddingVertical: 4},
+  rest: {flex: 1, backgroundColor: C.night},
+  at: {position: 'absolute'},
+  bold: {fontWeight: '700'},
+  card: {backgroundColor: C.card, borderColor: C.line, borderWidth: 1, borderRadius: u(18), padding: u(22)},
+  panel: {backgroundColor: '#121C25', borderColor: C.line, borderWidth: 1, borderRadius: u(18), padding: u(28)},
+  line: {justifyContent: 'center', paddingHorizontal: u(18), borderRadius: u(12), borderWidth: 2, borderColor: 'transparent'},
+  chosen: {borderColor: C.green, backgroundColor: 'rgba(46,224,164,0.12)'},
 });
