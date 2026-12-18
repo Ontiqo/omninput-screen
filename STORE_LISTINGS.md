@@ -156,6 +156,11 @@ Omninput runs on Windows, macOS and Linux. Get it at omninput.app.
 **Test information for QA**: the app needs a computer with Omninput on the same network to show a picture; without
 one, the resting screen, the PIN (OK) and the settings (Down) can be checked.
 
+**Submission 1** (2026-12-19): app 3202612052243, version 1.0.2 (`tizen/build.sh`, profile `omninput`), released to
+all 100 model groups of 2022 to 2026 (licensed LIC/LIC2 models included), optional update, minor defects allowed,
+app source not shared. The tester note says how to pair it with Omninput and what to check without a computer. Status:
+Submitted.
+
 ## Titan OS Partner Portal (Philips, JVC and other Titan OS TVs; the hosted page)
 
 **Submission 1** (2026-12-19): app 1563, Omninput Screen, Lifestyle, global, English; URL http://titan.omninput.tv/
