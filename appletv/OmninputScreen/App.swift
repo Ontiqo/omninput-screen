@@ -830,10 +830,14 @@ final class ScreenController: GCEventViewController {
 }
 
 /// The name computers list this screen by until it's renamed. On a Mac, UIDevice gives only "iPad" (Mac Catalyst), so
-/// the Mac's own network name is used instead: "Bens-iMac.local" shows as "Bens iMac".
+/// the Mac's own host name is used instead: "Bens-iMac.local" shows as "Bens iMac".
 func deviceName() -> String {
+    let args = CommandLine.arguments  // -ScreenName <name>: a set name for store pictures
+    if let i = args.firstIndex(of: "-ScreenName"), i + 1 < args.count { return args[i + 1] }
     #if targetEnvironment(macCatalyst)
-    var host = ProcessInfo.processInfo.hostName
+    // gethostname, not ProcessInfo.hostName: the latter asks the network and can stall the app for many seconds.
+    var buf = [CChar](repeating: 0, count: 256)
+    var host = gethostname(&buf, buf.count) == 0 ? String(cString: buf) : ""
     if host.hasSuffix(".local") { host.removeLast(6) }
     host = host.replacingOccurrences(of: "-", with: " ").trimmingCharacters(in: .whitespaces)
     return host.isEmpty || host == "localhost" ? "Mac" : host
