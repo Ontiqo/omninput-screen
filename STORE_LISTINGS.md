@@ -56,6 +56,8 @@ this network.
 
 The listing is for Xbox only (Windows uses the full Omninput app).
 
+**Submission 1** (2026-12-18): package OmninputScreen-1.0.22.0-x64-store.msix (Windows.Xbox only, future device families off), free in all markets, Utilities + tools, privacy https://omninput.app/privacy, IARC 3+ / Everyone (all answers No, as on Google Play). Art in `xbox/store/`: three 1920 x 1080 screenshots (the first a real Xbox capture through the Device Portal), poster and box art from `tools/make-xbox-store-art.py`. Notes for certification say how to pair it with a computer running Omninput.
+
 **Product name**: Omninput Screen
 
 **Short description** (1,000; shown on Xbox):
