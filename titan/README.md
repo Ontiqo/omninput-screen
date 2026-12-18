@@ -122,6 +122,12 @@ Found on the way: before the https-to-http rule, Chrome 128 opened `http://...` 
 (HTTPS-Upgrades, since Chrome 115, when the https address answers), which would have stopped `ws://` to the home
 network. The rule makes that upgrade fall back to http.
 
+Seen 2026-12-19: today's desktop Chrome (with "Always use secure connections", or its default HTTPS-Upgrades) does
+not fall back on the redirect any more: `http://titan.omninput.tv/` typed into it shows Chrome's error page, while
+curl and older Chromium (84-128, above) get the page over http. The site is live; it is the desktop browser refusing
+plain http. A TV opens the address Titan registered as given. If Titan's QA opens it in desktop Chrome, the answer is
+that the app needs plain http to reach the computers on the home network (above), and is meant for the TV.
+
 Not checked (no simulator exists): the app on a Titan OS TV: the TV's own MSE latency and decoder, whether the TV's
 browser (Opera-based on 2020-2022) applies any rule beyond stock Chromium's to `ws://` from an http page, the real
 Titan SDK, the on-screen keyboard in the settings' text fields, 4K. These need a TV with DevView (Ben's steps).
