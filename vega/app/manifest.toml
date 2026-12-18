@@ -5,6 +5,7 @@ schema-version = 1
 
 [package]
 title = "Omninput Screen"
+icon = "@image/omninput_screen_icon.png"
 version = "1.0.0"
 # Raise it for every Appstore upload (vega/build.sh release takes BUILD_NUMBER).
 build-number = 1

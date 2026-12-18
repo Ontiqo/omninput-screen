@@ -105,8 +105,8 @@ for 4 GB and 4 cores, so the image's `config.ini` was set to 2 GB and 2 cores fo
   yet; the remote's keys (arrows, OK, Back, play/pause, numbers) do go. Try again on a stick and with later SDKs.
 - The meeting room's "Back held ends the presenter", OK held to move between computers, and rename (the TV's on-screen
   keyboard) weren't driven in the check.
-- The app's icon and splash images: none yet (the package manager logs "Empty application icon"); needed for the
-  store listing.
+- The app's icon: `app/assets/image/omninput_screen_icon.png` (512x512 PNG, the store icon), named in the manifest's
+  `[package] icon = "@image/..."` as Amazon's manifest reference asks (2026-12-19). Vega documents no splash image.
 
 ## Ben's steps
 
