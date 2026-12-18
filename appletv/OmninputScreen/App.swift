@@ -238,7 +238,7 @@ final class ScreenController: GCEventViewController {
         ]
         let capsJson = String(data: (try? JSONSerialization.data(withJSONObject: caps)) ?? Data(), encoding: .utf8) ?? "{}"
         let ctx = Unmanaged.passUnretained(self).toOpaque()
-        receiver = odp_receiver_start(dir, UIDevice.current.name, capsJson, true, { ctx, event, data, len in
+        receiver = odp_receiver_start(dir, deviceName(), capsJson, true, { ctx, event, data, len in
             guard let ctx, let event else { return }
             let me = Unmanaged<ScreenController>.fromOpaque(ctx).takeUnretainedValue()
             let json = (try? JSONSerialization.jsonObject(with: Data(bytes: event, count: strlen(event)))) as? [String: Any] ?? [:]
@@ -827,4 +827,17 @@ final class ScreenController: GCEventViewController {
         }
         for p in presses { if let u = usage(p) { odp_receiver_key(receiver, u, false, modifiers(p)) } }
     }
+}
+
+/// The name computers list this screen by until it's renamed. On a Mac, UIDevice gives only "iPad" (Mac Catalyst), so
+/// the Mac's own network name is used instead: "Bens-iMac.local" shows as "Bens iMac".
+func deviceName() -> String {
+    #if targetEnvironment(macCatalyst)
+    var host = ProcessInfo.processInfo.hostName
+    if host.hasSuffix(".local") { host.removeLast(6) }
+    host = host.replacingOccurrences(of: "-", with: " ").trimmingCharacters(in: .whitespaces)
+    return host.isEmpty || host == "localhost" ? "Mac" : host
+    #else
+    return UIDevice.current.name
+    #endif
 }
