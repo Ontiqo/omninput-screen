@@ -56,7 +56,7 @@ this network.
 
 The listing is for Xbox only (Windows uses the full Omninput app).
 
-**Submission 1** (2026-12-18): package OmninputScreen-1.0.22.0-x64-store.msix (Windows.Xbox only, future device families off), free in all markets, Utilities + tools, privacy https://omninput.app/privacy, IARC 3+ / Everyone (all answers No, as on Google Play). Art in `xbox/store/`: three 1920 x 1080 screenshots (the first a real Xbox capture through the Device Portal), poster and box art from `tools/make-xbox-store-art.py`. Notes for certification say how to pair it with a computer running Omninput.
+**Submission 1** (2026-12-18): package OmninputScreen-1.0.22.0-x64-store.msix (Windows.Xbox only, future device families off), free in all markets, Utilities + tools, privacy https://omninput.app/privacy, IARC 3+ / Everyone (all answers No, as on Google Play). Art in `xbox/store/`: three 1920 x 1080 screenshots (the first a real Xbox capture through the Device Portal), poster, box art, super hero art (no text), titled hero art, branded key art (title in the top 3/4), featured promotional square art (no text) and the 300/150/71 tiles, all from `tools/make-xbox-store-art.py`. Short and voice title Omninput Screen; keywords: screen mirroring, cast PC to TV, second screen, extend display, screen sharing, meeting room display, Mac and Linux on TV. Notes for certification say how to pair it with a computer running Omninput. Submitted for certification 2026-12-19.
 
 **Product name**: Omninput Screen
 
