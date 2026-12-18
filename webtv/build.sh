@@ -90,6 +90,10 @@ case "$what" in
     page
     if command -v ares-package >/dev/null 2>&1; then
       ares-package -o "$here/build" "$out" && echo "LG package in $here/build"
+      # LG's Full HD models take only a package that says 1280x720 (the page fits any size): the same page, in build/720.
+      rm -rf "$here/build/720" && mkdir -p "$here/build/720" && cp -r "$out" "$here/build/720/app"
+      sed -i 's/"1920x1080"/"1280x720"/' "$here/build/720/app/appinfo.json"
+      ares-package -o "$here/build/720" "$here/build/720/app" && echo "LG Full HD package in $here/build/720"
     else
       echo "ares-package not found: the page is built, the .ipk isn't (npm install -g @webos-tools/cli)"
     fi

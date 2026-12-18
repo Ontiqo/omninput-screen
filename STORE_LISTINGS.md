@@ -52,6 +52,11 @@ from, those computers.
 **Local network usage description** (Info.plist, already in the app): says it finds and receives from computers on
 this network.
 
+**Submission 1** (2026-12-19): app 6840156058, version 1.0 on each platform: tvOS and iOS build 5, macOS (Mac Catalyst)
+build 6 (it names itself by the Mac's host name). Five screenshots per device from `tools/make-apple-store-shots.py`
+(Apple TV, 13-inch iPad, 6.9-inch iPhone, Mac). China's Security Assessment and AI Generated Content forms answered No;
+tvOS privacy policy text set. All three waiting for review.
+
 ## Microsoft Store: Xbox (9NKZCDGHGR26)
 
 The listing is for Xbox only (Windows uses the full Omninput app).
@@ -150,3 +155,19 @@ Omninput runs on Windows, macOS and Linux. Get it at omninput.app.
 **Category**: Lifestyle (Samsung has no Utilities category for TV apps). **Age rating**: All. **Price**: free.
 **Test information for QA**: the app needs a computer with Omninput on the same network to show a picture; without
 one, the resting screen, the PIN (OK) and the settings (Down) can be checked.
+
+## Titan OS Partner Portal (Philips, JVC and other Titan OS TVs; the hosted page)
+
+**Submission 1** (2026-12-19): app 1563, Omninput Screen, Lifestyle, global, English; URL http://titan.omninput.tv/
+(plain http on purpose: titan/README.md). Developer site https://ontiqo.com, documentation https://omninput.app/screens.
+1080p, no login, no IP blocking, no cookies, no ads, video and audio. Submitted to Titan's QA.
+
+## LG Seller Lounge (LG webOS TVs, 2021 and later)
+
+**Submission 1** (2026-12-19): app ID app.omninput.screen, Life > Utility, General Audiences (Brazil self-check: All),
+all countries, English plus Russian (LG asks for Russian text where it serves Russia). Two packages from
+`webtv/build.sh`: 1920x1080 (UHD models) and 1280x720 (Full HD models, `build/720`), SDK 6.0.0, 2021 and later.
+Icons from `tools/make-lg-icons.py` (solid background), tile colour #0A1016, screenshots tv-4, tv-5, tv-1, tv-2, tv-3.
+Magic Remote and general remote; no billing, no ads, no geo block; player: H.264, PCM, own protocol over WebSocket.
+UX scenario `webtv/qa/ux-scenario.pdf` (`tools/make-lg-ux-scenario.py`), self-check list Pass / N/A. Submitted to
+LG's QA (status: App Packaging Request).
