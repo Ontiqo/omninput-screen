@@ -36,7 +36,7 @@
   const [w, h] = uhd ? [3840, 2160] : [1920, 1080];
   const pads = (() => { try { return typeof navigator.getGamepads === "function" && !!navigator.getGamepads(); } catch (_) { return false; } })();
   const caps = { decode: [{ codec: "h264", max_w: w, max_h: h, max_fps: 60, hw: true }], display: { w, h, refresh: [60] },
-    audio_channels: 2, keyboard: true, controllers: pads ? 4 : 0 };
+    audio_channels: 2, keyboard: true, pointer: !!P.pointer, controllers: pads ? 4 : 0 };
   Ui.notListed("Not listed? Add the computer by its address");
   // Where the TV reads the screen aloud (VIZIO, Titan): what the resting screen says, as it changes.
   let ui = Ui;
@@ -78,6 +78,14 @@
     return {
       open() { focus = 0; paint(); box.style.display = "flex"; },
       isOpen: () => box.style.display === "flex",
+      /** A click on one of its choices: that one, chosen. True if it was one. */
+      click(el) {
+        const i = choices().indexOf(el && el.closest ? el.closest(".choice") : null);
+        if (i < 0) return false;
+        focus = i;
+        this.key(13);
+        return true;
+      },
       /** A key while it's open: OK chooses, Left and Right move, Back stays. */
       key(code) {
         if (code === 37 || code === 39) { focus = 1 - focus; paint(); return; }
@@ -111,8 +119,15 @@
       }
     }
   }
+  // The Magic Remote's pointer (LG): while it shows, OK clicks where it points (webOS sends the click), so OK as a key
+  // is left alone then; Up, Down, Back and the rest still work as keys.
+  let cursor = false;
+  document.addEventListener("cursorStateChange", (e) => { cursor = !!(e.detail && e.detail.visibility); });
+  const pointerOk = (e) => cursor && e.keyCode === 13 && !Ui.renaming();
+
   addEventListener("keydown", (e) => {
     Ui.wake();
+    if (pointerOk(e)) return;
     if (P.exits.includes(e.keyCode)) { e.preventDefault(); leave(); return; }
     if (asking.isOpen()) { asking.key(isBack(e.keyCode) ? 0 : e.keyCode); e.preventDefault(); return; }
     if (Ui.settingsOpen()) {
@@ -141,6 +156,7 @@
     if (u) { app.key(u, true, Keys.modifiers(e)); e.preventDefault(); }
   });
   addEventListener("keyup", (e) => {
+    if (pointerOk(e) && !(held && held.code === 13)) return;
     if (held && held.code === e.keyCode) {
       const hh = held;
       held = null;
@@ -155,6 +171,67 @@
     const u = usage(e);
     if (app.showing() && u) { app.key(u, false, Keys.modifiers(e)); e.preventDefault(); }
   });
+  // The pointer. At rest a click is OK (a PIN) and the footer opens the settings; in the settings and the leave box it
+  // points at a line and clicks it; while computers show, it goes to the focused one as its mouse (a press on another
+  // computer's picture focuses that one first).
+  if (P.pointer) {
+    let buttons = 0;
+    const bit = (b) => (b === 0 ? 1 : b === 2 ? 2 : b === 1 ? 4 : 0);
+    // Which picture the pointer is over and where in it (0..65535), allowing for the picture's bars.
+    const at = (e) => {
+      for (const v of document.querySelectorAll("#tiles video")) {
+        if (v.style.display === "none") continue;
+        const r = v.getBoundingClientRect();
+        if (e.clientX < r.left || e.clientX >= r.right || e.clientY < r.top || e.clientY >= r.bottom) continue;
+        const vw = v.videoWidth || 16, vh = v.videoHeight || 9;
+        const s = Math.min(r.width / vw, r.height / vh), w = vw * s, h = vh * s;
+        const n = (d, len) => Math.max(0, Math.min(65535, Math.round((d / len) * 65535)));
+        return { video: v, index: Number(v.id.replace("picture", "") || 0),
+          x: n(e.clientX - (r.left + (r.width - w) / 2), w), y: n(e.clientY - (r.top + (r.height - h) / 2), h) };
+      }
+      return null;
+    };
+    const send = (e, wheel) => {
+      const p = at(e);
+      if (p && (app.tiles() < 2 || p.video.classList.contains("focused"))) app.pointer(p.x, p.y, buttons, wheel || 0);
+    };
+    addEventListener("mousemove", (e) => {
+      Ui.wake();
+      if (app.showing()) send(e);
+      else if (Ui.settingsOpen()) Ui.settingsPoint(e.target);
+    });
+    addEventListener("mousedown", (e) => {
+      if (!app.showing()) return;
+      const p = at(e);
+      if (p && app.tiles() > 1 && !p.video.classList.contains("focused")) { app.focusTile(p.index); return; }
+      buttons |= bit(e.button);
+      send(e);
+      e.preventDefault();
+    });
+    addEventListener("mouseup", (e) => {
+      if (!app.showing() || !(buttons & bit(e.button))) return;
+      buttons &= ~bit(e.button);
+      send(e);
+      e.preventDefault();
+    });
+    addEventListener("wheel", (e) => {
+      if (app.showing()) send(e, e.deltaY < 0 ? 120 : e.deltaY > 0 ? -120 : 0);
+      else if (Ui.settingsOpen()) Ui.settingsKey(e.deltaY < 0 ? 38 : 40, act);
+      e.preventDefault();
+    }, { passive: false });
+    addEventListener("click", (e) => {
+      Ui.wake();
+      if (app.showing()) return;
+      if (asking.isOpen()) { asking.click(e.target); return; }
+      if (Ui.settingsOpen()) {
+        if (Ui.settingsPoint(e.target)) Ui.settingsKey(13, act);
+        return;
+      }
+      if (e.target.closest && e.target.closest("#footer")) Ui.openSettings({ paired: app.paired(), about: [["Version", "1.0.0"]] });
+      else app.pair();
+    });
+  }
+
   // Game controllers, polled each frame while a computer shows.
   if (pads) {
     const poll = () => {
