@@ -419,6 +419,14 @@ impl Screen {
         self.with(conn, now_ms, |w, _| w.pad(pad));
     }
 
+    /// The remote's pointer (LG's Magic Remote), 0..65535 across the focused computer's picture, with its buttons
+    /// (odp::input::buttons) and wheel (1/120 notches): to the focused computer.
+    pub fn pointer(&mut self, x: u16, y: u16, buttons: u8, wheel: i16, now_ms: f64) {
+        if let Some(conn) = self.focus {
+            self.with(conn, now_ms, |w, _| w.pointer(x, y, buttons, wheel));
+        }
+    }
+
     /// A key on the remote, as a USB HID usage, to the focused computer.
     pub fn key(&mut self, usage: u16, down: bool, modifiers: u8, now_ms: f64) {
         if let Some(conn) = self.focus {
@@ -869,6 +877,21 @@ mod tests {
             after += s.take().into_iter().filter(|x| matches!(x, Act::Media { conn: 2, .. })).count();
         }
         assert_eq!(after, 3);
+    }
+
+    #[test]
+    fn the_remotes_pointer_goes_to_the_focused_computer() {
+        let mut s = Screen::new("TV", caps(), None);
+        // Nothing showing: the pointer goes nowhere.
+        s.pointer(100, 200, odp::input::buttons::LEFT, 0, 0.0);
+        assert!(s.take().is_empty());
+        let (key, _) = pair(&mut s, 1, 8, 0.0);
+        let (_, _) = host_link(&mut s, 2, 8, Some(key), None, start_cast);
+        s.take();
+        s.pointer(32768, 16384, odp::input::buttons::LEFT, 0, 1000.0);
+        s.pointer(32768, 16384, 0, -120, 1010.0);
+        let sent = s.take().into_iter().filter(|x| matches!(x, Act::Media { conn: 2, .. })).count();
+        assert_eq!(sent, 2, "each move, button or wheel change is one datagram to the computer showing");
     }
 
     #[test]

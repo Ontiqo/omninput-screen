@@ -211,6 +211,12 @@ pub extern "C" fn tz_end(slot: u32) {
     with(|s| s.end(slot));
 }
 
+/// The remote's pointer, 0..65535 across the focused computer's picture (see Screen::pointer).
+#[no_mangle]
+pub extern "C" fn tz_pointer(x: u32, y: u32, buttons: u32, wheel: i32, now_ms: f64) {
+    with(|s| s.pointer(x.min(65535) as u16, y.min(65535) as u16, buttons as u8, wheel.clamp(-32768, 32767) as i16, now_ms));
+}
+
 /// A game controller's whole state (odp::input::Pad), from the page's Gamepad polling.
 #[no_mangle]
 #[allow(clippy::too_many_arguments)]

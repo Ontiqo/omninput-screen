@@ -3,7 +3,7 @@
 
 // The LG (webOS) and Hisense (VIDAA) part of the page: what main.js asks every TV (titan/ and vizio/ have their own).
 //
-// TvPlatform = { name, param(k), ip(), backs, exits, exit(), confirmExit, usage(e), ready(), speak(text) }
+// TvPlatform = { pointer, name, param(k), ip(), backs, exits, exit(), confirmExit, usage(e), ready(), speak(text) }
 "use strict";
 
 const TvPlatform = (() => {
@@ -15,6 +15,8 @@ const TvPlatform = (() => {
   try { launch = JSON.parse((window.PalmSystem && window.PalmSystem.launchParams) || "{}") || {}; } catch (_) {}
 
   return {
+    /** The remote has a pointer (LG's Magic Remote): clicks, moves and the wheel work the screen and the computer. */
+    pointer: lg,
     name: lg ? "LG TV" : /VIDAA|Hisense/i.test(navigator.userAgent) ? "Hisense TV" : "TV",
     param: (k) => (k in launch ? String(launch[k]) : new URLSearchParams(location.search).get(k)),
     /** This TV's address, to look for computers on its network: LG's connection manager says it (0: unknown). */

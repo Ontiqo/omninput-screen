@@ -179,6 +179,13 @@ const Ui = (() => {
       return true;
     },
     renaming: () => !!renaming,
+    /** The pointer is over `el`: if it is one of the settings' lines, that line takes the focus. True if it was. */
+    settingsPoint(el) {
+      const i = items().indexOf(el && el.closest ? el.closest(".item") : null);
+      if (i < 0) return false;
+      if (i !== focus) { focus = i; showFocus(); }
+      return true;
+    },
     /** The footer's first part, when "Add it by address" doesn't fit (a TV that dials the computers itself). */
     notListed(html) { notListedHtml = html; steps(); },
   };

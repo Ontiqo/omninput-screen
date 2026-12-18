@@ -91,6 +91,7 @@
       tick: () => call(wasm.tz_tick, Date.now()),
       pairing: (open) => call(wasm.tz_pairing, open ? 1 : 0, Date.now()),
       key: (usage, down, mods) => call(wasm.tz_key, usage, down ? 1 : 0, mods, Date.now()),
+      pointer: (x, y, buttons, wheel) => call(wasm.tz_pointer, x, y, buttons, wheel, Date.now()),
       latency: (slot, us) => call(wasm.tz_latency, slot, us, Date.now()),
       decoderFailed: (slot) => call(wasm.tz_decoder_failed, slot, Date.now()),
       rename: (name) => call(wasm.tz_rename, name),
@@ -310,6 +311,13 @@
         core.pairing(true);
       },
       key: (usage, down, mods) => core.key(usage, down, mods || 0),
+      /** The remote's pointer, 0..65535 across the focused computer's picture (odp::input buttons, wheel in 1/120). */
+      pointer: (x, y, buttons, wheel) => core.pointer(x, y, buttons, wheel || 0),
+      /** The computer in picture `index` (the player's) gets the remote's keys, the sound and the controllers. */
+      focusTile(index) {
+        const t = tiles.find((x) => x.index === index);
+        if (t) core.focus(t.slot);
+      },
       /** A tile's delay from capture to picture (microseconds), reported to its computer every 5 s. */
       delay,
       decoderFailed(index) {

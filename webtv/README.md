@@ -49,4 +49,11 @@ Checked again 2026-12-02 after `main.js` became shared (platform.js split out): 
 79, 87, 94, 108 (as above), and all six webOS Simulators (6, 22-26: Basic, Synced, Interactive, Cinema, Rooms on
 odp/1.5).
 
+Checked 2026-12-19, the Magic Remote's pointer (`node test/pointer.js <chrome.exe> <odp-check>`, today's Chrome with
+LG's user agent): the settings' lines take the pointer, its clicks and the wheel; a click at rest shows a PIN and one on
+the footer opens the settings; while a computer shows, moves, the left button and the wheel reach it as odp input
+(`odp-check --out --show` prints them), the middle of the TV at the middle of its picture. While webOS shows the
+pointer, OK is left to the click it makes (`cursorStateChange`), so nothing is done twice. The Node test and
+test/chromium.js pass as before.
+
 Still to do: VIDAA's packaging (after Hisense's partner intake), and a TV.
