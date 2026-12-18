@@ -36,7 +36,7 @@ The picture and sound go straight from your computers to this screen over your l
 
 Omninput runs on Windows, macOS and Linux. Get it at omninput.app.
 
-**Keywords** (100, 98 used): screen mirroring,cast,second screen,extend display,presentation,meeting room,TV,monitor,remote desktop
+**Keywords** (100, 94 used): screen mirroring,cast,second screen,extend display,presentation,meeting room,TV,remote desktop
 
 **Category**: Utilities (secondary: Productivity). **Age rating**: 4+ (no objectionable content; questionnaire all
 "None"). **Price**: free.
@@ -114,6 +114,16 @@ without the Cinema line (it needs Android's notification access, which Fire OS k
 **Category**: Utility. **Content rating**: All ages (no content in the questionnaire). **Price**: free.
 **Device support**: Fire TV (2nd generation and later, Fire OS 6+; Fire TV Stick 1st generation on Fire OS 5 is
 excluded by minSdk 24).
+
+**Submission 1** (2026-12-19): app `amzn1.devportal.mobileapp.af4d7a9f175c4452851a62fd31c09baa`, SKU
+app.omninput.screen; the Play bundle `OmninputScreen-1.0.0-100.aab` (version code 100), no Amazon DRM; Utilities ›
+Remote PC Access; English; free in every country; target audience 18+; content questionnaire all None/No; no user
+data collected; privacy https://omninput.app/privacy. Art: icons 512 and 114, tablet screenshots (tablet 1–3 and tv-4,
+tv-5), the 1024x500 promo, Fire TV icon (the TV banner), five Fire TV screenshots, and `amazon/` from
+`tools/make-amazon-store-art.py` (background 1920x1080, featured logo 640x260, featured background 1920x720). Devices:
+Amazon's preselection (12 Fire tablets, 97 Fire TVs, 2 rear-seat car screens); touch yes, offline no; testing
+instructions as Samsung's QA note. Submitted for review at 100% rollout. Vega OS is not in this release: its package
+has no app icon yet and hasn't run on a stick (vega/README.md); it goes in as its own release on this listing.
 
 ## Samsung Seller Office: Samsung TVs (Tizen, 2021 and later)
 

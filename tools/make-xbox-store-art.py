@@ -23,14 +23,16 @@ FONTS = Path("C:/Windows/Fonts")
 
 def background(w: int, h: int) -> Image.Image:
     img = Image.new("RGBA", (w, h), NIGHT + (255,))
-    glow = Image.new("RGBA", (w, h), (0, 0, 0, 0))
-    g = ImageDraw.Draw(glow)
     r0 = int(max(w, h) * 0.7)
-    for r in range(r0, 0, -max(2, r0 // 120)):
-        a = int(70 * (1 - r / r0) ** 2)
-        g.ellipse((int(w * 0.18) - r, int(h * 0.2) - r, int(w * 0.18) + r, int(h * 0.2) + r), fill=(21, 201, 143, a))
-        g.ellipse((int(w * 0.85) - r, int(h * 0.9) - r, int(w * 0.85) + r, int(h * 0.9) + r), fill=(59, 110, 240, a))
-    return Image.alpha_composite(img, glow)
+    # Each glow on its own layer, so where they meet they blend instead of one cutting the other off.
+    for cx, cy, colour in ((0.18, 0.2, (21, 201, 143)), (0.85, 0.9, (59, 110, 240))):
+        glow = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+        g = ImageDraw.Draw(glow)
+        for r in range(r0, 0, -max(2, r0 // 120)):
+            a = int(70 * (1 - r / r0) ** 2)
+            g.ellipse((int(w * cx) - r, int(h * cy) - r, int(w * cx) + r, int(h * cy) + r), fill=colour + (a,))
+        img = Image.alpha_composite(img, glow)
+    return img
 
 
 def art(w: int, h: int, area: float = 1.0) -> Image.Image:
