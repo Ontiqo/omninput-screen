@@ -64,16 +64,11 @@ page() {
   common "$out"
   # LG's webOSTV.js 1.2.13 (Apache 2.0, from LG's webOS-TV-app-samples): its services, here the TV's address.
   cp "$here/app/webostv/webOSTV.js" "$here/app/webostv/LICENSE-2.0.txt" "$out/"
-  # LG: its app description and icons (80 and 130 square) from the Omninput tile.
-  "$python" - "$here/../tizen/app/icon.png" "$out" <<'PY'
+  # LG: its icons (80 and 130 square, solid background as LG's QA asks: ../tools/make-lg-icons.py) and app description.
+  cp "$here/assets/icon.png" "$here/assets/largeIcon.png" "$out/"
+  "$python" - "$out" <<'PY'
 import json, sys
-from PIL import Image
-src, out = sys.argv[1], sys.argv[2]
-im = Image.open(src).convert("RGBA")
-side = min(im.size)
-im = im.crop(((im.width - side) // 2, (im.height - side) // 2, (im.width + side) // 2, (im.height + side) // 2))
-for name, n in (("icon.png", 80), ("largeIcon.png", 130)):
-    im.resize((n, n), Image.LANCZOS).save(f"{out}/{name}")
+out = sys.argv[1]
 json.dump({"id": "app.omninput.screen", "version": "1.0.0", "vendor": "Ontiqo", "type": "web", "main": "index.html",
            "title": "Omninput Screen", "icon": "icon.png", "largeIcon": "largeIcon.png", "bgColor": "#0A1016",
            "resolution": "1920x1080", "disallowScrollingInMainFrame": True,
