@@ -120,7 +120,9 @@ submission form; VIZIO certifies them on its TVs.
 
 ## Ben's steps
 
-- [ ] Apply to VIZIO for an app partnership (VIZIO's platform partnerships / developer program; from Australia the
+- [x] Applied 2026-12-19 through VIZIO's App & Channel Submission Form (an Airtable form linked from
+      vizio.com/en/content-partners: App, Transactional, both questions below asked). Waiting for VIZIO's reply.
+      Was: apply to VIZIO for an app partnership (VIZIO's platform partnerships / developer program; from Australia the
       developer site is blocked by country, so the request may need VIZIO's contact form or an email). Ask in it
       whether a screen-sharing receiver app is accepted, and whether an **http** app URL can use the companion
       library.
