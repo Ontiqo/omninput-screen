@@ -63,7 +63,8 @@ tvOS privacy policy text set. All three waiting for review.
 - **iOS**: guideline 2.1 for a new app: a recording on a physical device and seven questions. The recording was made on
   a rented iPhone 18 Pro, iOS 27 (AWS Device Farm); it showed the settings panel too small to read or tap on a phone,
   fixed in build 7. Taking new screenshots then showed the resting screen's cards running over its footer on a short
-  phone (a closed iPhone Duo) and, on its side, over each other; fixed in build 9, checked in the simulator.
+  phone (a closed iPhone Duo) and, on its side, over each other; fixed in build 9, checked in the simulator. Answered and resubmitted
+  with build 9 the same day; the notes say the recording is of build 7.
 
 **Pictures added 2026-12-19:** iPhone Duo screenshots (1398 x 2034, the closed size: the app's own drawing, as
 `simctl io screenshot` fails on the Duo) and the product page header and search results image from
