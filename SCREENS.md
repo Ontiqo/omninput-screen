@@ -40,6 +40,9 @@ Down (or Menu, or the platform's settings button) at rest opens it; a computer s
 - Up and Down move (and wrap), OK chooses, Back closes (or goes back a page).
 - On a phone or tablet the panel never shrinks below three quarters of these sizes (18-point lines, 45 points apart,
   so a finger can hit them) and is as wide as a narrow phone allows; a name is typed at the top, clear of the keyboard.
+  Where its longest line doesn't fit, all the lines get smaller together (to 0.8 at the least).
+- The resting screen's parts never run over each other: on a short or narrow screen the gaps close up first, then
+  everything gets smaller together until it fits, clear of the notch or Dynamic Island on either side.
 
 The lines, in this order:
 

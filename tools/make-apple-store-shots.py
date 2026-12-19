@@ -9,7 +9,7 @@ night background.
     python tools/make-apple-store-shots.py <captures dir>
 
 The captures (`<device>-<rest|pin|settings>.png` from simctl, `mac-*-render.png` from the app's -SnapshotTo) come
-from a job like the one in STORE_LISTINGS.md's Apple section: Apple TV 4K at 1080p, iPad Pro 13-inch, iPhone Pro Max.
+from a job like the one in STORE_LISTINGS.md's Apple section: Apple TV 4K at 1080p, iPad Pro 13-inch, iPhone Pro Max, iPhone Duo.
 """
 import importlib.util
 import sys
@@ -29,9 +29,11 @@ SIZES = {  # device: (portrait-or-native size for its own captures, size for the
     "appletv": ((1920, 1080), (1920, 1080)),
     "ipad-13": ((2064, 2752), (2752, 2064)),
     "iphone-6.9": ((1320, 2868), (2868, 1320)),
+    "iphone-duo": ((1398, 2034), (2034, 1398)),
     "mac": ((2880, 1800), (2880, 1800)),
 }
-CAPTURE = {"appletv": "tv-{}.png", "ipad-13": "ipad-{}.png", "iphone-6.9": "iphone-{}.png", "mac": "mac-{}-render.png"}
+CAPTURE = {"appletv": "tv-{}.png", "ipad-13": "ipad-{}.png", "iphone-6.9": "iphone-{}.png", "iphone-duo": "duo-{}-render.png",
+           "mac": "mac-{}-render.png"}
 
 
 def fit(img: Image.Image, size: tuple[int, int]) -> Image.Image:
@@ -48,6 +50,9 @@ def fit(img: Image.Image, size: tuple[int, int]) -> Image.Image:
 def main() -> None:
     caps = Path(sys.argv[1])
     for device, (own, wide) in SIZES.items():
+        # A run of some devices only leaves the others' sets as they are.
+        if not (caps / CAPTURE[device].format("rest")).exists():
+            continue
         out = ROOT / "appletv/store" / device
         out.mkdir(parents=True, exist_ok=True)
         for old in out.glob("*.png"):
