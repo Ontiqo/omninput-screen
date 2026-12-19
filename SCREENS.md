@@ -38,6 +38,8 @@ Down (or Menu, or the platform's settings button) at rest opens it; a computer s
   The hint names the platform's own buttons: "A chooses · B closes" on Xbox, "Select chooses · Menu closes" on
   Apple TV, "Tap a line · tap outside to close" on a tablet or phone, "Click a line · Esc closes" on a Mac.
 - Up and Down move (and wrap), OK chooses, Back closes (or goes back a page).
+- On a phone or tablet the panel never shrinks below three quarters of these sizes (18-point lines, 45 points apart,
+  so a finger can hit them) and is as wide as a narrow phone allows; a name is typed at the top, clear of the keyboard.
 
 The lines, in this order:
 

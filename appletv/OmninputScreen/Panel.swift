@@ -92,7 +92,14 @@ final class Panel: UIView, UITextFieldDelegate {
 
     /// A page for typing a name: the system's keyboard opens on the field; Done keeps it, Menu leaves it.
     func ask(title: String, text: String, current: String, keep: @escaping (String) -> Void, back: @escaping () -> Void) {
-        show(Page(title: title, text: text, lines: [], chosen: 0, hint: "Done keeps the name · Menu leaves it"), choose: { _ in }, back: back)
+        #if targetEnvironment(macCatalyst)
+        let keys = "Return keeps the name · Esc leaves it"
+        #elseif os(iOS)
+        let keys = "Done keeps the name · tap outside to leave it"
+        #else
+        let keys = "Done keeps the name · Menu leaves it"
+        #endif
+        show(Page(title: title, text: text, lines: [], chosen: 0, hint: keys), choose: { _ in }, back: back)
         self.keep = keep
         field.text = current
         field.isHidden = false
@@ -175,7 +182,9 @@ final class Panel: UIView, UITextFieldDelegate {
             close()
             return
         }
-        if let i = rows.firstIndex(where: { $0.frame.contains(p) }) {
+        // The gap between two lines belongs to the nearer one.
+        let gap = rows.count > 1 ? (rows[1].frame.minY - rows[0].frame.maxY) / 2 : 0
+        if let i = rows.firstIndex(where: { $0.frame.insetBy(dx: 0, dy: -gap).contains(p) }) {
             move(to: i)
             choose(i)
         }
@@ -184,9 +193,21 @@ final class Panel: UIView, UITextFieldDelegate {
 
     override func layoutSubviews() {
         super.layoutSubviews()
-        let k = min(bounds.width / 1280, bounds.height / 720)
+        var k = min(bounds.width / 1280, bounds.height / 720)
+        #if os(iOS)
+        // Read and tapped in the hand: a phone's panel keeps lines a finger can hit (45 points) and 18-point words,
+        // as wide as the phone allows, however far the rest of the layout shrinks.
+        k = max(k, 0.75)
+        #endif
+        place(k)
+        // A page with more lines than a short screen holds: as large as fits.
+        let room = bounds.height - safeAreaInsets.top - safeAreaInsets.bottom - 16
+        if box.frame.height > room, room > 0 { place(k * room / box.frame.height) }
+    }
+
+    private func place(_ k: CGFloat) {
         let pad = 28 * k
-        let w = 560 * k
+        let w = min(560 * k, bounds.width - safeAreaInsets.left - safeAreaInsets.right - 32)
         let inner = w - 2 * pad
         let big = page.lines.count <= 7
         let (size, step): (CGFloat, CGFloat) = big ? (24, 60) : (19, 42)
@@ -236,7 +257,12 @@ final class Panel: UIView, UITextFieldDelegate {
         y += hh + pad
         box.layer.cornerRadius = 18 * k
         box.layer.borderWidth = max(1, k)
-        box.frame = CGRect(x: (bounds.width - w) / 2, y: max(16 * k, (bounds.height - y) / 2), width: w, height: y)
+        var top = max(16 * k, (bounds.height - y) / 2)
+        #if os(iOS) && !targetEnvironment(macCatalyst)
+        // Typing a name: at the top, clear of the keyboard.
+        if !field.isHidden { top = safeAreaInsets.top + 16 }
+        #endif
+        box.frame = CGRect(x: (bounds.width - w) / 2, y: top, width: w, height: y)
     }
 }
 
