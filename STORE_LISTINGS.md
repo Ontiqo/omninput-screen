@@ -129,6 +129,9 @@ tv-5), the 1024x500 promo, Fire TV icon (the TV banner), five Fire TV screenshot
 Amazon's preselection (12 Fire tablets, 97 Fire TVs, 2 rear-seat car screens); touch yes, offline no; testing
 instructions as Samsung's QA note. Submitted for review at 100% rollout. Vega OS is not in this release: its package
 has no app icon yet and hasn't run on a stick (vega/README.md); it goes in as its own release on this listing.
+Vega 1.0.0 (build 1) built 2026-12-19 with its icon (`vega/build.sh release` on a testbench Ubuntu VM; armv7, aarch64
+and x86_64 `.vpkg`s kept outside git in `vega/dist/`). While the Fire OS release is in review the listing offers only
+"Cancel Release", so the Vega release (armv7, Amazon Vega TV) waits until that review ends.
 
 ## Samsung Seller Office: Samsung TVs (Tizen, 2021 and later)
 
