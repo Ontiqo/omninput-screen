@@ -44,10 +44,10 @@ Omninput runs on Windows, macOS and Linux. Get it at omninput.app.
 **App Privacy**: Data Not Collected.
 
 **App Review notes**:
-The app shows the screen of a computer running Omninput on the same local network (omninput.app). Without one, the
-resting screen, the PIN (Apple TV: press the remote's centre; iPad/iPhone: tap), the settings (Apple TV: press
-Down) and the meeting room's screen (iPad/iPhone: touch and hold) can be seen. The local network permission is used to be found by, and receive
-from, those computers.
+Each platform has its own (set 2026-12-19, read them in App Store Connect): purpose and audience, how to try it with a
+computer (Omninput from omninput.app/download, everything works for 14 days), no accounts, user content or purchases, no
+external services, the same in every region, nothing regulated. The Mac's start with why it accepts incoming
+connections (com.apple.security.network.server), repeated under App Sandbox Information.
 
 **Local network usage description** (Info.plist, already in the app): says it finds and receives from computers on
 this network.
@@ -56,6 +56,13 @@ this network.
 build 6 (it names itself by the Mac's host name). Five screenshots per device from `tools/make-apple-store-shots.py`
 (Apple TV, 13-inch iPad, 6.9-inch iPhone, Mac). China's Security Assessment and AI Generated Content forms answered No;
 tvOS privacy policy text set. All three waiting for review.
+
+**Review, 2026-12-19:** Apple asked for more before reviewing two of them; neither message named a fault in the app.
+- **macOS**: an automated check asked what `com.apple.security.network.server` is for. Answered (the app listens for
+  computers), put in the notes and App Sandbox Information, and resubmitted with build 6 unchanged.
+- **iOS**: guideline 2.1 for a new app: a recording on a physical device and seven questions. The recording was made on
+  a rented iPhone 18 Pro, iOS 27 (AWS Device Farm); it showed the settings panel too small to read or tap on a phone,
+  fixed in build 7.
 
 ## Microsoft Store: Xbox (9NKZCDGHGR26)
 
