@@ -62,7 +62,12 @@ tvOS privacy policy text set. All three waiting for review.
   computers), put in the notes and App Sandbox Information, and resubmitted with build 6 unchanged.
 - **iOS**: guideline 2.1 for a new app: a recording on a physical device and seven questions. The recording was made on
   a rented iPhone 18 Pro, iOS 27 (AWS Device Farm); it showed the settings panel too small to read or tap on a phone,
-  fixed in build 7.
+  fixed in build 7. Taking new screenshots then showed the resting screen's cards running over its footer on a short
+  phone (a closed iPhone Duo) and, on its side, over each other; fixed in build 9, checked in the simulator.
+
+**Pictures added 2026-12-19:** iPhone Duo screenshots (1398 x 2034, the closed size: the app's own drawing, as
+`simctl io screenshot` fails on the Duo) and the product page header and search results image from
+`tools/make-apple-creative-assets.py` (no words, logos or prices, the subject inside Apple's art safe area).
 
 ## Microsoft Store: Xbox (9NKZCDGHGR26)
 

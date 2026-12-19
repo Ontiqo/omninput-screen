@@ -238,8 +238,12 @@ final class Panel: UIView, UITextFieldDelegate {
             field.leftViewMode = .always
             y += 52 * k + 8 * k
         }
+        // The lines a little smaller together when the longest doesn't fit (a narrow iPhone); past 0.8 it's cut short.
+        let room = inner - 36 * k
+        let longest = page.lines.map { ($0 as NSString).size(withAttributes: [.font: UIFont.systemFont(ofSize: size * k)]).width }.max() ?? 0
+        let rowSize = size * k * (longest > room ? max(0.8, room / longest * 0.99) : 1)
         for (i, row) in rows.enumerated() {
-            row.font = .systemFont(ofSize: size * k)
+            row.font = .systemFont(ofSize: rowSize)
             row.frame = CGRect(x: pad, y: y, width: inner, height: (step - 8) * k)
             row.layer.cornerRadius = 12 * k
             let on = i == chosen

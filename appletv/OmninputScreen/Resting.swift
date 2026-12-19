@@ -176,9 +176,11 @@ final class Resting: UIView {
         shade.isHidden = Date().timeIntervalSince(quietSince) < 600
     }
 
-    /// The mark at its place (72, 56 in the layout, 40 square), drifted with the rest.
-    private func placeMark(_ k: CGFloat) {
-        mark.setAffineTransform(CGAffineTransform(translationX: (72 + drift.0) * k, y: (56 + drift.1) * k + top).scaledBy(x: 40 * k / 24, y: 40 * k / 24))
+    /// The mark at its place (72, 56 in the layout, 40 square; higher where a short screen closes up), drifted with
+    /// the rest.
+    private func placeMark() {
+        let k = laid
+        mark.setAffineTransform(CGAffineTransform(translationX: margin(k) + drift.0 * k, y: (56 - raised + drift.1) * k + top).scaledBy(x: 40 * k / 24, y: 40 * k / 24))
     }
 
     /// Someone did something here (a press, a touch, a computer stopped showing): bright again.
@@ -196,40 +198,60 @@ final class Resting: UIView {
     private var scale: CGFloat {
         let byWidth = bounds.width / (portrait ? (bounds.width < 600 ? 540 : 760) : 1280)
         if portrait { return byWidth }
-        return min(byWidth, (bounds.height - safeAreaInsets.top - safeAreaInsets.bottom) / 720)
+        // The three cards side by side (320, 320 and 300, with 16 between) fit between the margins too: a closed
+        // iPhone Duo on its side is narrow, with wide edges to keep clear.
+        let sides = 2 * max(safeAreaInsets.left, safeAreaInsets.right)
+        let byCards = (bounds.width - sides) / (972 + 24)
+        return min(byWidth, byCards, (bounds.height - safeAreaInsets.top - safeAreaInsets.bottom) / 720)
     }
     /// What a phone's notch or Dynamic Island covers: the parts start below it (the background still fills).
     private var top: CGFloat { safeAreaInsets.top }
+    /// The side margin: 72 in the layout, and clear of a phone's Dynamic Island when it lies on its side.
+    private func margin(_ k: CGFloat) -> CGFloat { max(72 * k, max(safeAreaInsets.left, safeAreaInsets.right) + 12 * k) }
+    /// The scale last laid out, and how far (in the layout) the mark was raised to fit a short screen.
+    private var laid: CGFloat = 1
+    private var raised: CGFloat = 0
 
     override func layoutSubviews() {
         super.layoutSubviews()
-        let k = scale, portrait = self.portrait
+        // A short upright screen (a small iPhone, a closed iPhone Duo) can't hold every part at the width's scale: as
+        // large as fits, so nothing runs over the footer.
+        var k = scale
+        for _ in 0..<12 {
+            if arrange(k) <= 0.5 { break }
+            k *= 0.97
+        }
+    }
+
+    /// Lays everything out at `k`; how far the cards still run into the footer.
+    private func arrange(_ k: CGFloat) -> CGFloat {
+        let portrait = self.portrait
+        let mx = margin(k)
+        laid = k
+        raised = 0
         func font(_ size: CGFloat, _ weight: UIFont.Weight = .regular) -> UIFont { .systemFont(ofSize: size * k, weight: weight) }
         let w = bounds.width, h = bounds.height
         shade.frame = bounds
         bringSubviewToFront(shade)
         glows[0].frame = CGRect(x: w * 0.18 - w * 0.6, y: h * 0.2 - w * 0.6, width: w * 1.2, height: w * 1.2)
         glows[1].frame = CGRect(x: w * 0.85 - w * 0.65, y: h * 0.9 - w * 0.65, width: w * 1.3, height: w * 1.3)
-        CATransaction.begin(); CATransaction.setDisableActions(true)
-        placeMark(k)
-        CATransaction.commit()
         brand.font = font(26, .semibold)
-        brand.frame = CGRect(x: 126 * k, y: 56 * k, width: 400 * k, height: 40 * k)
+        brand.frame = CGRect(x: mx + 54 * k, y: 56 * k, width: 400 * k, height: 40 * k)
         clock.font = font(26)
         clock.textAlignment = .right
-        clock.frame = CGRect(x: w - 472 * k, y: 58 * k, width: 400 * k, height: 40 * k)
+        clock.frame = CGRect(x: w - mx - 400 * k, y: 58 * k, width: 400 * k, height: 40 * k)
         lead.font = font(22)
-        lead.frame = CGRect(x: 72 * k, y: 196 * k, width: w - 144 * k, height: 30 * k)
+        lead.frame = CGRect(x: mx, y: 196 * k, width: w - 2 * mx, height: 30 * k)
         name.font = font(84, .semibold)
         name.adjustsFontSizeToFitWidth = true
         // 0 would keep it at 84 (UIKit's meaning): as small as 40 for a long name.
         name.minimumScaleFactor = 40.0 / 84.0
         name.numberOfLines = 1
-        name.frame = CGRect(x: 72 * k, y: 230 * k, width: w - 144 * k, height: 104 * k)
+        name.frame = CGRect(x: mx, y: 230 * k, width: w - 2 * mx, height: 104 * k)
         problem.font = font(22)
-        problem.frame = CGRect(x: 72 * k, y: 338 * k, width: w - 144 * k, height: 60 * k)
+        problem.frame = CGRect(x: mx, y: 338 * k, width: w - 2 * mx, height: 60 * k)
         // The three cards: two steps on the left, getting Omninput on the right.
-        let cardY = 420 * k, pad = 22 * k, cw = portrait ? w - 144 * k : 320 * k
+        let cardY = 420 * k, pad = 22 * k, cw = portrait ? w - 2 * mx : 320 * k
         let inner = cw - 2 * pad
         stepOne.attributedText = Resting.rich(stepOneText, 22 * k, Resting.ink)
         stepTwo.attributedText = Resting.rich(stepTwoText, 22 * k, Resting.ink)
@@ -248,13 +270,13 @@ final class Resting: UIView {
         let stepH = 2 * pad + numberH + max(oneH, twoH)
         let getH = getIt.sizeThatFits(CGSize(width: inner, height: .greatestFiniteMagnitude)).height + 2 * pad
         if portrait {
-            cards[0].frame = CGRect(x: 72 * k, y: cardY, width: cw, height: 2 * pad + numberH + oneH)
-            cards[1].frame = CGRect(x: 72 * k, y: cards[0].frame.maxY + 22 * k, width: cw, height: 2 * pad + numberH + twoH)
-            cards[2].frame = CGRect(x: 72 * k, y: cards[1].frame.maxY + 22 * k, width: cw, height: getH)
+            cards[0].frame = CGRect(x: mx, y: cardY, width: cw, height: 2 * pad + numberH + oneH)
+            cards[1].frame = CGRect(x: mx, y: cards[0].frame.maxY + 22 * k, width: cw, height: 2 * pad + numberH + twoH)
+            cards[2].frame = CGRect(x: mx, y: cards[1].frame.maxY + 22 * k, width: cw, height: getH)
         } else {
-            cards[0].frame = CGRect(x: 72 * k, y: cardY, width: cw, height: stepH)
-            cards[1].frame = CGRect(x: 72 * k + cw + 16 * k, y: cardY, width: cw, height: stepH)
-            cards[2].frame = CGRect(x: w - 72 * k - 300 * k, y: cardY, width: 300 * k, height: getH)
+            cards[0].frame = CGRect(x: mx, y: cardY, width: cw, height: stepH)
+            cards[1].frame = CGRect(x: mx + cw + 16 * k, y: cardY, width: cw, height: stepH)
+            cards[2].frame = CGRect(x: w - mx - 300 * k, y: cardY, width: 300 * k, height: getH)
         }
         for c in cards { c.layer.cornerRadius = 18 * k; c.layer.borderWidth = max(1, k) }
         for (i, n) in numbers.enumerated() { n.frame = CGRect(x: cards[i].frame.minX + pad, y: cards[i].frame.minY + pad, width: inner, height: numberH) }
@@ -265,23 +287,35 @@ final class Resting: UIView {
         getIt.frame = CGRect(x: cards[2].frame.minX + pad, y: cards[2].frame.minY + pad, width: inner, height: getH - 2 * pad)
         footer.attributedText = Resting.rich(footerText, 18 * k, Resting.muted)
         footer.numberOfLines = portrait ? 0 : 1
-        let footerH = portrait ? footer.sizeThatFits(CGSize(width: w - 144 * k, height: .greatestFiniteMagnitude)).height : 30 * k
-        footer.frame = CGRect(x: 72 * k, y: h - 40 * k - footerH - safeAreaInsets.bottom, width: w - 144 * k, height: footerH)
+        let footerH = portrait ? footer.sizeThatFits(CGSize(width: w - 2 * mx, height: .greatestFiniteMagnitude)).height : 30 * k
+        footer.frame = CGRect(x: mx, y: h - 40 * k - footerH - safeAreaInsets.bottom, width: w - 2 * mx, height: footerH)
         // A PIN makes the second card taller; on a TV (its safe area lifts the footer) it reached the footer line. The
         // cards move up into the problem line's room (empty unless there is a problem) to keep a gap above the footer.
-        let cardsBottom = cards.map(\.frame.maxY).max() ?? 0
-        let overlap = cardsBottom + 16 * k - footer.frame.minY
+        // Upright on a short screen the name and the mark close up too.
+        let cardsBottom = (cards.map(\.frame.maxY).max() ?? 0) + top
+        var overlap = cardsBottom + 16 * k - footer.frame.minY
         if overlap > 0 {
-            let room = problem.isHidden || (problem.text ?? "").isEmpty ? cardY - 338 * k : 0
+            let free = problem.isHidden || (problem.text ?? "").isEmpty
+            let room = free ? (portrait ? 162 * k : cardY - 338 * k) : (portrait ? 32 * k : 0)
             let lift = min(overlap, room)
             let moved: [UIView] = cards + numbers.map { $0 as UIView } + [stepOne, stepTwo, pin, getIt]
             for v in moved { v.frame.origin.y -= lift }
+            if portrait {
+                for v in [lead, name, problem] { v.frame.origin.y -= lift * 0.57 }
+                for v in [brand, clock] { v.frame.origin.y -= lift * 0.17 }
+                raised = lift * 0.17 / k
+            }
+            overlap -= lift
         }
+        CATransaction.begin(); CATransaction.setDisableActions(true)
+        placeMark()
+        CATransaction.commit()
         let dx = drift.0 * k, dy = drift.1 * k
         for v in subviews where v !== shade {
             v.frame.origin.x += dx
             v.frame.origin.y += dy + (v === footer ? 0 : top)
         }
+        return overlap
     }
 
     /// Text with **bold** parts.
