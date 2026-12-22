@@ -33,6 +33,9 @@ public:
   virtual bool controllersTaken() = 0;
   virtual void focus(double slot) = 0;
   virtual void end(double slot) = 0;
+  virtual std::string timing(double slot) = 0;
+  virtual double setLater(double slot, double ms) = 0;
+  virtual void setInStep(double slot, bool on) = 0;
   virtual void decoderFailed(double slot) = 0;
   virtual void latency(double slot, double videoUs) = 0;
   virtual void sound(double slot) = 0;

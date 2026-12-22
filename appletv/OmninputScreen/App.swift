@@ -186,7 +186,14 @@ final class ScreenController: GCEventViewController {
         arrange()
         let size = code.intrinsicContentSize
         code.frame = CGRect(x: view.bounds.width - size.width - 48 - 60, y: view.bounds.height - size.height - 24 - 60, width: size.width + 48, height: size.height + 24)
-        let h = hint.intrinsicContentSize
+        // As large as fits a narrow phone with room round the words.
+        hint.font = .systemFont(ofSize: 20, weight: .medium)
+        var h = hint.intrinsicContentSize
+        let most = view.bounds.width - 32 - 40
+        if h.width > most, most > 0 {
+            hint.font = .systemFont(ofSize: 20 * most / h.width, weight: .medium)
+            h = hint.intrinsicContentSize
+        }
         let w = min(h.width + 48, view.bounds.width - 32)
         hint.frame = CGRect(x: (view.bounds.width - w) / 2, y: view.safeAreaInsets.top + 16, width: w, height: h.height + 24)
     }

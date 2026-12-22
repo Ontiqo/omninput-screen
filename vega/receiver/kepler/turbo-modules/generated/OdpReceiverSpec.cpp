@@ -24,6 +24,9 @@ void OdpReceiverSpec::aggregateMethods(MethodAggregator<KeplerTurboModule>& meth
   methodAggregator.addMethod("controllersTaken", &OdpReceiverSpec::controllersTaken);
   methodAggregator.addMethod("focus", &OdpReceiverSpec::focus);
   methodAggregator.addMethod("end", &OdpReceiverSpec::end);
+  methodAggregator.addMethod("timing", &OdpReceiverSpec::timing);
+  methodAggregator.addMethod("setLater", &OdpReceiverSpec::setLater);
+  methodAggregator.addMethod("setInStep", &OdpReceiverSpec::setInStep);
   methodAggregator.addMethod("decoderFailed", &OdpReceiverSpec::decoderFailed);
   methodAggregator.addMethod("latency", &OdpReceiverSpec::latency);
   methodAggregator.addMethod("sound", &OdpReceiverSpec::sound);

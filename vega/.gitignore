@@ -1,1 +1,3 @@
 test/out-*
+test/panel-*.png
+test/panel-*.log

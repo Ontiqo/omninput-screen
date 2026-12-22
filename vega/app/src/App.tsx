@@ -24,6 +24,9 @@ type Item = 'rename' | 'room' | 'forget' | 'about' | 'close';
 type Page = 'main' | 'about' | 'forget' | 'rename';
 
 const HOLD_MS = 800;
+// This screen's panel over a picture: it goes by itself, and the hint that says how to open it.
+const HERE_MS = 20000;
+const HINT_MS = 5000;
 const DEFAULT_NAME = 'Fire TV';
 const VERSION: string = require('../package.json').version;
 // omninput-screen SCREENS.md's colours.
@@ -70,14 +73,22 @@ export const App = () => {
   const [newName, setNewName] = useState('');
   const [paired, setPaired] = useState(0);
   const [clock, setClock] = useState(hhmm());
+  // This screen's panel over a picture (SCREENS.md, "The panel over a picture"): the line chosen, while it is open.
+  const [here, setHere] = useState<number | null>(null);
+  const [hinting, setHinting] = useState(false);
+  const [, redraw] = useState(0);
   const renaming = page === 'rename';
 
   const pictures = useRef(new Map<number, Picture>());
   const info = useRef({port: 0, fingerprint: '', paired: false});
   const held = useRef<{timer: ReturnType<typeof setTimeout> | null; fired: boolean}>({timer: null, fired: false});
+  const hereTimers = useRef<{gone?: ReturnType<typeof setTimeout>; hint?: ReturnType<typeof setTimeout>; turn?: ReturnType<typeof setTimeout>}>({});
+  const backHeld = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // The keys down at the computer now.
+  const down = useRef(new Set<number>());
   const pads = useRef(new Map<string, {index: number; state: PadState}>());
-  const state = useRef({tiles, focused, settings, room, name, page});
-  state.current = {tiles, focused, settings, room, name, page};
+  const state = useRef({tiles, focused, settings, room, name, page, here});
+  state.current = {tiles, focused, settings, room, name, page, here};
   const showing = tiles.length > 0;
   const back = useKeplerBackHandler();
 
@@ -146,6 +157,10 @@ export const App = () => {
         case 'started': {
           setProblem(null);
           setSettings(false);
+          setHere(null);
+          setHinting(true);
+          clearTimeout(hereTimers.current.hint);
+          hereTimers.current.hint = setTimeout(() => setHinting(false), HINT_MS);
           const slot = e.slot as number;
           if (!pictures.current.has(slot)) {
             pictures.current.set(
@@ -167,6 +182,10 @@ export const App = () => {
           const slot = e.slot as number;
           pictures.current.get(slot)?.close();
           pictures.current.delete(slot);
+          if (state.current.focused === slot) {
+            clearTimeout(hereTimers.current.turn);
+            setHere(null);
+          }
           setTiles((list) => {
             const rest = list.filter((t) => t.slot !== slot);
             if (state.current.focused === slot && rest.length) focus(rest[rest.length - 1].slot);
@@ -273,13 +292,102 @@ export const App = () => {
     OdpReceiver.key(usage, false, 0);
   };
 
+  // This screen's panel over the picture of the computer the remote controls: its lines, and what each does.
+  const timing = (): {later_ms: number; live: boolean; grouped: boolean} => {
+    try {
+      return {later_ms: 0, live: false, grouped: false, ...JSON.parse(OdpReceiver.timing(state.current.focused) || '{}')};
+    } catch {
+      return {later_ms: 0, live: false, grouped: false};
+    }
+  };
+  type Here = {label: string; choose: () => void; turn?: (way: number) => void; goesOn?: boolean};
+  const hereLines = (): Here[] => {
+    const slot = state.current.focused;
+    const t = timing();
+    const ms = t.later_ms;
+    const again = () => redraw((n) => n + 1);
+    const step = () => {
+      OdpReceiver.setInStep(slot, t.live);
+      again();
+    };
+    return [
+      {
+        label: `◀  Sound timing: ${ms > 0 ? `${ms} ms later` : ms < 0 ? `${-ms} ms earlier` : 'normal'}  ▶`,
+        choose: () => {
+          OdpReceiver.setLater(slot, 0);
+          again();
+        },
+        turn: (way) => {
+          OdpReceiver.setLater(slot, timing().later_ms + way * 5);
+          again();
+        },
+        goesOn: true,
+      },
+      ...(t.grouped ? [{label: `In step with other screens: ${t.live ? 'off' : 'on'}`, choose: step, turn: step}] : []),
+      {
+        label: `Stop showing ${state.current.tiles.find((x) => x.slot === slot)?.host ?? ''}`.trim(),
+        choose: () => {
+          closeHere();
+          OdpReceiver.end(slot);
+        },
+      },
+      {label: 'Close', choose: () => closeHere()},
+    ];
+  };
+  const stay = () => {
+    clearTimeout(hereTimers.current.gone);
+    hereTimers.current.gone = setTimeout(() => closeHere(), HERE_MS);
+  };
+  const closeHere = () => {
+    clearTimeout(hereTimers.current.gone);
+    clearTimeout(hereTimers.current.turn);
+    setHere(null);
+  };
+  const openHere = () => {
+    if (!state.current.tiles.length || state.current.here !== null) return;
+    // What is held comes up at the computer: its own let go is the panel's.
+    for (const usage of down.current) OdpReceiver.key(usage, false, 0);
+    down.current.clear();
+    for (const p of pads.current.values()) {
+      p.state = restingPad();
+      OdpReceiver.pad(p.index, 0, 0, 0, 0, 0, 0, 0);
+    }
+    setHinting(false);
+    // A meeting room: on Stop, so the next press sends the presenter away.
+    setHere(state.current.room ? hereLines().length - 2 : 0);
+    stay();
+  };
+  const hereKey = (type: string, pressed: boolean) => {
+    clearTimeout(hereTimers.current.turn);
+    if (!pressed) return;
+    stay();
+    const all = hereLines();
+    const i = Math.min(state.current.here ?? 0, all.length - 1);
+    if (type === 'up') setHere((i + all.length - 1) % all.length);
+    else if (type === 'down') setHere((i + 1) % all.length);
+    else if (type === 'left' || type === 'right') {
+      const way = type === 'left' ? -1 : 1;
+      all[i].turn?.(way);
+      if (all[i].goesOn) {
+        // Held, it goes on.
+        const on = () => {
+          stay();
+          all[i].turn?.(way);
+          hereTimers.current.turn = setTimeout(on, 100);
+        };
+        hereTimers.current.turn = setTimeout(on, 500);
+      }
+    } else if (type === 'select' || type === 'enter') all[i].choose();
+    else if (type === 'back' || type === 'menu' || type === 'playpause') closeHere();
+  };
+
   useTVEventHandler((evt) => {
     const type = evt.eventType;
-    const down = evt.eventKeyAction === 0;
+    const pressed = evt.eventKeyAction === 0;
     const up = evt.eventKeyAction === 1;
     const s = state.current;
     if (s.settings) {
-      if (renaming || !down) return;
+      if (renaming || !pressed) return;
       if (type === 'up') setItem((i) => (i + lines.length - 1) % lines.length);
       else if (type === 'down') setItem((i) => (i + 1) % lines.length);
       else if (type === 'select') choose(item);
@@ -288,11 +396,11 @@ export const App = () => {
     }
     if (!s.tiles.length) {
       // At rest: OK shows the PIN (held: a meeting room's screen); Down or Play/Pause opens the settings.
-      if ((type === 'down' || type === 'playpause') && down) {
+      if ((type === 'down' || type === 'playpause' || type === 'menu') && pressed) {
         setItem(0);
         setPage('main');
         setSettings(true);
-      } else if (type === 'select' && down) {
+      } else if (type === 'select' && pressed) {
         held.current.fired = false;
         held.current.timer = setTimeout(() => {
           held.current.fired = true;
@@ -304,9 +412,13 @@ export const App = () => {
       }
       return;
     }
+    if (s.here !== null) {
+      if (pressed || up) hereKey(type, pressed);
+      return;
+    }
     // Several computers: OK held moves the remote to the next one (pressed, it goes as usual).
     if (type === 'select' && s.tiles.length > 1) {
-      if (down) {
+      if (pressed) {
         held.current.fired = false;
         held.current.timer = setTimeout(() => {
           held.current.fired = true;
@@ -319,27 +431,36 @@ export const App = () => {
       }
       return;
     }
-    // A meeting room: Back held sends the presenter away (pressed, it goes as Escape).
-    if (type === 'back' && s.room) {
-      if (down) {
-        held.current.fired = false;
-        held.current.timer = setTimeout(() => {
-          held.current.fired = true;
-          if (s.focused) OdpReceiver.end(s.focused);
+    // Back held, or Menu: this screen's panel (Back pressed goes as Escape, when it is let go).
+    if (type === 'menu') {
+      if (pressed) openHere();
+      return;
+    }
+    if (type === 'back') {
+      if (pressed) {
+        if (backHeld.current) return;
+        backHeld.current = setTimeout(() => {
+          backHeld.current = null;
+          openHere();
         }, HOLD_MS);
-      } else if (up) {
-        if (held.current.timer) clearTimeout(held.current.timer);
-        if (!held.current.fired) sendKey(0x29);
+      } else if (up && backHeld.current) {
+        clearTimeout(backHeld.current);
+        backHeld.current = null;
+        sendKey(0x29);
       }
       return;
     }
     const usage = remoteUsage(type);
-    if (usage !== undefined && (down || up)) OdpReceiver.key(usage, down, 0);
+    if (usage === undefined) return;
+    if (pressed) {
+      down.current.add(usage);
+      OdpReceiver.key(usage, true, 0);
+    } else if (up && down.current.delete(usage)) OdpReceiver.key(usage, false, 0);
   });
 
   // Game controllers: as controllers to a computer that takes them (ODP 1.1); otherwise Vega makes them presses.
   useGamepadEventHandler((e) => {
-    if (!state.current.tiles.length || !OdpReceiver.controllersTaken()) return;
+    if (!state.current.tiles.length || state.current.here !== null || !OdpReceiver.controllersTaken()) return;
     const id = e.deviceIdentifier?.uniqueId || `${e.deviceIdentifier?.vendorId}:${e.deviceIdentifier?.productId}`;
     let pad = pads.current.get(id);
     if (!pad) {
@@ -353,6 +474,17 @@ export const App = () => {
     const p = pad.state;
     OdpReceiver.pad(pad.index, p.buttons, p.lt, p.rt, p.lx, p.ly, p.rx, p.ry);
   });
+
+  const panelLines = (all: string[], chosen: number) => {
+    const step = all.length > 7 ? {size: 19, gap: 42} : {size: 24, gap: 60};
+    return all.map((l, i) => (
+      <View key={i} style={[styles.line, {height: u(step.gap - 8), marginBottom: u(8)}, i === chosen ? styles.chosen : null]}>
+        <Text numberOfLines={1} style={{color: C.ink, fontSize: u(step.size)}}>
+          {l}
+        </Text>
+      </View>
+    ));
+  };
 
   if (showing) {
     const n = tiles.length;
@@ -380,6 +512,17 @@ export const App = () => {
             </View>
           );
         })}
+        {here !== null ? (
+          <View style={[styles.at, styles.panel, {left: u(360), width: u(560), top: u(40)}]}>
+            <Text style={[styles.bold, {color: C.ink, fontSize: u(30), marginBottom: u(18)}]}>This screen</Text>
+            {panelLines(hereLines().map((l) => l.label), here)}
+            <Text style={{color: C.muted, fontSize: u(18), marginTop: u(6)}}>◀ ▶ change · OK chooses · Back closes</Text>
+          </View>
+        ) : hinting ? (
+          <View style={[styles.at, {left: 0, right: 0, top: u(40), alignItems: 'center'}]}>
+            <Text style={styles.hint}>Hold Back for this screen's sound and stop</Text>
+          </View>
+        ) : null}
       </View>
     );
   }
@@ -396,7 +539,6 @@ export const App = () => {
           ? 'Rename this screen'
           : 'This screen';
   const hint = page === 'main' ? 'OK chooses · Back closes' : page === 'rename' ? 'Enter keeps the name · Back leaves it' : 'OK chooses · Back goes back';
-  const step = lines.length > 7 ? {size: 19, gap: 42} : {size: 24, gap: 60};
   // The name as large as fits 1136 wide, 84 at most.
   const nameSize = Math.max(40, Math.min(84, 1136 / (Math.max(1, name.length) * 0.62)));
   return (
@@ -469,13 +611,7 @@ export const App = () => {
                 }}
               />
             ) : (
-              lines.map((l, i) => (
-                <View key={l} style={[styles.line, {height: u(step.gap - 8), marginBottom: u(8)}, i === item ? styles.chosen : null]}>
-                  <Text numberOfLines={1} style={{color: C.ink, fontSize: u(step.size)}}>
-                    {l}
-                  </Text>
-                </View>
-              ))
+              panelLines(lines, item)
             )}
             <Text style={{color: C.muted, fontSize: u(18), marginTop: u(6)}}>{hint}</Text>
           </View>
@@ -495,6 +631,7 @@ const styles = StyleSheet.create({
   bold: {fontWeight: '700'},
   card: {backgroundColor: C.card, borderColor: C.line, borderWidth: 1, borderRadius: u(18), padding: u(22)},
   panel: {backgroundColor: '#121C25', borderColor: C.line, borderWidth: 1, borderRadius: u(18), padding: u(28)},
+  hint: {color: C.ink, fontSize: u(20), backgroundColor: 'rgba(18,28,37,0.87)', borderRadius: u(12), paddingHorizontal: u(20), paddingVertical: u(8), overflow: 'hidden'},
   line: {justifyContent: 'center', paddingHorizontal: u(18), borderRadius: u(12), borderWidth: 2, borderColor: 'transparent'},
   chosen: {borderColor: C.green, backgroundColor: 'rgba(46,224,164,0.12)'},
 });

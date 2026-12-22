@@ -25,6 +25,12 @@ export interface OdpReceiver extends KeplerTurboModule {
   controllersTaken: () => boolean;
   focus: (slot: number) => void;
   end: (slot: number) => void;
+  /** When a computer's sound plays, for this screen's panel: {later_ms, live, grouped, earliest_ms} as JSON. */
+  timing: (slot: number) => string;
+  /** Moves a computer's sound (ms, below zero earlier), kept for it; what it became. */
+  setLater: (slot: number, ms: number) => number;
+  /** In step with other screens showing the same, or as soon as it comes; kept for that computer. */
+  setInStep: (slot: number, on: boolean) => void;
   decoderFailed: (slot: number) => void;
   latency: (slot: number, videoUs: number) => void;
   /** Whose sound plays (the focused tile's slot). */

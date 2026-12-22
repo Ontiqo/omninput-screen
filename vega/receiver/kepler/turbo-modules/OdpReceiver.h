@@ -33,6 +33,9 @@ public:
   bool controllersTaken() override;
   void focus(double slot) override;
   void end(double slot) override;
+  std::string timing(double slot) override;
+  double setLater(double slot, double ms) override;
+  void setInStep(double slot, bool on) override;
   void decoderFailed(double slot) override;
   void latency(double slot, double videoUs) override;
   void sound(double slot) override;

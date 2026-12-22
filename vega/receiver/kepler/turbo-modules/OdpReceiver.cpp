@@ -213,6 +213,23 @@ void OdpReceiver::end(double slot) {
   if (receiver_) odp_receiver_end(receiver_, uint32_t(slot));
 }
 
+std::string OdpReceiver::timing(double slot) {
+  if (!receiver_) return "";
+  char* raw = odp_receiver_timing(receiver_, uint32_t(slot));
+  if (!raw) return "";
+  std::string s(raw);
+  odp_receiver_free_string(raw);
+  return s;
+}
+
+double OdpReceiver::setLater(double slot, double ms) {
+  return receiver_ ? odp_receiver_set_later(receiver_, uint32_t(slot), int32_t(ms)) : 0;
+}
+
+void OdpReceiver::setInStep(double slot, bool on) {
+  if (receiver_) odp_receiver_set_in_step(receiver_, uint32_t(slot), on);
+}
+
 void OdpReceiver::decoderFailed(double slot) {
   if (!receiver_) return;
   TMINFO("OdpReceiver: picture " + std::to_string(int64_t(slot)) + " asks for a key frame");
