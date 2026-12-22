@@ -472,6 +472,8 @@ impl Screen {
     /// An owner (or the screen's own settings) ends a presenter: its link closes and its picture goes; a meeting
     /// room's guest is forgotten with it.
     pub fn end(&mut self, slot: u32) {
+        // It hears the screen is done with it, as from the other screens.
+        self.with(slot, 0.0, |w, _| w.say(&odp::control::Message::Bye));
         self.drop_link(slot, None);
     }
 
