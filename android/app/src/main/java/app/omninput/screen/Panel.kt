@@ -24,6 +24,9 @@ import android.widget.TextView
  * panel 560 wide, centred over the resting screen darkened to 40%, with a title, a sentence when the page has one,
  * its lines (the chosen one outlined in green) and the keys' hint. Up and Down choose, OK does it, Back goes back a
  * page or closes; on a tablet or phone a line is tapped, and a tap outside the panel closes it.
+ *
+ * Over a computer's picture it sits at the top and leaves the picture as it is (`over`); Left and Right change the
+ * chosen line (`change`), and it goes after 20 s without a key or a finger.
  */
 class Panel(context: Context) : FrameLayout(context) {
     /** One page: its title, a sentence (or none), its lines, the line chosen first, and its hint. */
@@ -44,6 +47,8 @@ class Panel(context: Context) : FrameLayout(context) {
     private var chosen = 0
     private var choose: (Int) -> Unit = {}
     private var back: () -> Unit = {}
+    private var change: ((Int, Int) -> Unit)? = null
+    private val gone = Runnable { close() }
     private var field: EditText? = null
 
     init {
@@ -55,10 +60,12 @@ class Panel(context: Context) : FrameLayout(context) {
 
     val open get() = visibility == VISIBLE
 
-    /** Shows `page`; `choose` gets the line chosen with OK (or a tap), `back` is Back's. */
-    fun show(page: Page, choose: (Int) -> Unit, back: () -> Unit) {
+    /** Shows `page`; `choose` gets the line chosen with OK (or a tap), `back` is Back's, `change` a line and -1 or 1. */
+    fun show(page: Page, choose: (Int) -> Unit, back: () -> Unit, over: Boolean = false, change: ((Int, Int) -> Unit)? = null) {
         this.choose = choose
         this.back = back
+        this.change = change
+        place(over)
         field = null
         box.removeAllViews()
         heading(page)
@@ -70,7 +77,15 @@ class Panel(context: Context) : FrameLayout(context) {
                 ellipsize = android.text.TextUtils.TruncateAt.END
                 gravity = Gravity.CENTER_VERTICAL
                 setPadding(px(18f), 0, px(18f), 0)
-                setOnClickListener { pick(i); this@Panel.choose(i) }
+                // A line that changes: a tap on its left half is Left, on its right half Right.
+                var x = 0f
+                setOnTouchListener { _, e -> x = e.x; false }
+                setOnClickListener {
+                    pick(i)
+                    stay()
+                    val c = this@Panel.change
+                    if (c != null && l.startsWith("◀")) c(i, if (x < width / 2) -1 else 1) else this@Panel.choose(i)
+                }
                 box.addView(this, LinearLayout.LayoutParams(-1, px(if (big) 52f else 34f)).apply { bottomMargin = px(8f) })
             }
         }
@@ -83,6 +98,8 @@ class Panel(context: Context) : FrameLayout(context) {
     fun ask(title: String, text: String, current: String, keep: (String) -> Unit, back: () -> Unit) {
         this.back = back
         this.choose = {}
+        this.change = null
+        place(false)
         box.removeAllViews()
         lines = listOf()
         heading(Page(title, text, listOf(), 0, ""))
@@ -111,7 +128,27 @@ class Panel(context: Context) : FrameLayout(context) {
         post { context.getSystemService(InputMethodManager::class.java)?.showSoftInput(f, InputMethodManager.SHOW_IMPLICIT) }
     }
 
+    private fun place(over: Boolean) {
+        setBackgroundColor(if (over) Color.TRANSPARENT else Color.argb(153, 0, 0, 0))
+        (box.layoutParams as LayoutParams).apply {
+            gravity = if (over) Gravity.TOP or Gravity.CENTER_HORIZONTAL else Gravity.CENTER
+            topMargin = if (over) px(28f) else 0
+        }
+        box.requestLayout()
+        this.over = over
+        stay()
+    }
+
+    private var over = false
+
+    /** Over a picture it goes by itself, 20 s after the last key or tap. */
+    private fun stay() {
+        removeCallbacks(gone)
+        if (over) postDelayed(gone, 20_000)
+    }
+
     fun close() {
+        removeCallbacks(gone)
         field?.let { context.getSystemService(InputMethodManager::class.java)?.hideSoftInputFromWindow(it.windowToken, 0) }
         field = null
         visibility = GONE
@@ -132,6 +169,12 @@ class Panel(context: Context) : FrameLayout(context) {
             KeyEvent.KEYCODE_SETTINGS, KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT)
         if (!handled || lines.isEmpty() && code != KeyEvent.KEYCODE_BACK) return handled
         if (event.action != KeyEvent.ACTION_DOWN) return true
+        stay()
+        // Left and Right change the line, and go on while held.
+        if (code == KeyEvent.KEYCODE_DPAD_LEFT || code == KeyEvent.KEYCODE_DPAD_RIGHT) {
+            change?.invoke(chosen, if (code == KeyEvent.KEYCODE_DPAD_LEFT) -1 else 1)
+            return true
+        }
         // A held OK (the hold that opened this panel, or a long press) chooses nothing; Up and Down still repeat.
         if (event.repeatCount > 0 && code != KeyEvent.KEYCODE_DPAD_UP && code != KeyEvent.KEYCODE_DPAD_DOWN) return true
         when (code) {

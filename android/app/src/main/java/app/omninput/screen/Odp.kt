@@ -28,6 +28,12 @@ object Odp {
     @JvmStatic external fun key(handle: Long, usage: Int, down: Boolean, modifiers: Int)
     @JvmStatic external fun pointer(handle: Long, x: Int, y: Int, buttons: Int, wheel: Short)
     @JvmStatic external fun decoderFailed(handle: Long, slot: Int)
+    /** When a computer's sound plays: `{later_ms, live, grouped, earliest_ms}`. */
+    @JvmStatic external fun timing(handle: Long, slot: Int): String
+    /** Moves its sound (ms; below zero earlier), kept for that computer; returns what it became. */
+    @JvmStatic external fun setLater(handle: Long, slot: Int, ms: Int): Int
+    /** In step with other screens, or as soon as it comes. */
+    @JvmStatic external fun setInStep(handle: Long, slot: Int, on: Boolean)
     @JvmStatic external fun latency(handle: Long, slot: Int, videoUs: Long)
     /** Fingers on the screen (0..65535 across the picture): ids, positions, states (0 down, 1 move, 2 up). */
     @JvmStatic external fun touch(handle: Long, ids: IntArray, xs: IntArray, ys: IntArray, states: IntArray)

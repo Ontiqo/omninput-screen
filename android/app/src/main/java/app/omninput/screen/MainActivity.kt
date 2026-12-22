@@ -105,6 +105,9 @@ class MainActivity : Activity(), OdpListener {
     /** The PIN on offer (a meeting room's code), and the badge that keeps it in view while computers show. */
     private var pin: String? = null
     private lateinit var code: TextView
+    /** How to bring this screen's panel over a picture, for 5 s when one starts. */
+    private lateinit var hint: TextView
+    private val unhint = Runnable { hint.visibility = View.GONE }
     private var port = 0
     private var fingerprint = ""
     private var problemShown = false
@@ -188,16 +191,21 @@ class MainActivity : Activity(), OdpListener {
         }
         // A meeting room's code stays in a corner while someone shows their screen, so the next person can join.
         val d = resources.displayMetrics.density
-        code = TextView(this).apply {
-            setTextColor(Resting.INK)
-            textSize = 18f
-            setPadding((16 * d).toInt(), (10 * d).toInt(), (16 * d).toInt(), (10 * d).toInt())
-            background = android.graphics.drawable.GradientDrawable().apply {
-                setColor(Color.argb(209, 18, 28, 37))
-                cornerRadius = 12 * d
+        val badge = {
+            TextView(this).apply {
+                setTextColor(Resting.INK)
+                textSize = 18f
+                setPadding((16 * d).toInt(), (10 * d).toInt(), (16 * d).toInt(), (10 * d).toInt())
+                background = android.graphics.drawable.GradientDrawable().apply {
+                    setColor(Color.argb(209, 18, 28, 37))
+                    cornerRadius = 12 * d
+                }
+                visibility = View.GONE
             }
-            visibility = View.GONE
         }
+        code = badge()
+        hint = badge()
+        root.addView(hint, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = (24 * d).toInt() })
         root.addView(code, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.END).apply { setMargins(0, 0, (24 * d).toInt(), (24 * d).toInt()) })
         panel = Panel(this)
         root.addView(panel, FrameLayout.LayoutParams(-1, -1))
@@ -363,7 +371,8 @@ class MainActivity : Activity(), OdpListener {
                 }
                 setFocus(slot)
                 // Screen readers say whose screen each tile shows.
-                tile.cell.contentDescription = "${e.optString("host")}'s screen"
+                tile.host = e.optString("host")
+                tile.cell.contentDescription = "${tile.host}'s screen"
                 tile.region = e.optJSONObject("region")?.let { o ->
                     val f = { k: String -> o.optInt(k).toDouble() / 65535.0 }
                     doubleArrayOf(f("x"), f("y"), maxOf(f("w"), 0.01), maxOf(f("h"), 0.01))
@@ -371,9 +380,17 @@ class MainActivity : Activity(), OdpListener {
                 tile.start(e.getInt("w"), e.getInt("h"), e.optString("codec", "h264"))
                 arrange()
                 showCode()
+                if (!room || touchDevice) {
+                    hint.text = if (touchDevice) "Hold a finger here for this screen's sound and stop" else "Hold Back for this screen's sound and stop"
+                    hint.visibility = View.VISIBLE
+                    main.removeCallbacks(unhint)
+                    main.postDelayed(unhint, 5_000)
+                }
             }
             "stopped" -> {
                 val tile = bySlot.remove(e.optInt("slot")) ?: return
+                if (tile.slot == focused) panel.close()
+                hint.visibility = View.GONE
                 tile.stop()
                 waiting.wake()
                 tiles.remove(tile)
@@ -433,6 +450,8 @@ class MainActivity : Activity(), OdpListener {
         var ready = false
         @Volatile var decoder: Decoder? = null
         var region: DoubleArray? = null
+        /** Its computer's name. */
+        var host = ""
         /** The picture's size (as the cast said, then as decoded). */
         var size = 0 to 0
         var wanted = false
@@ -565,6 +584,7 @@ class MainActivity : Activity(), OdpListener {
 
     override fun onTouchEvent(ev: android.view.MotionEvent): Boolean {
         if (!showing) return gestures.onTouchEvent(ev) || super.onTouchEvent(ev)
+        if (heldAtTop(ev)) return true
         // A finger on another computer's tile gives it the keyboard and the touch.
         if (ev.actionMasked == android.view.MotionEvent.ACTION_DOWN && tiles.size > 1) {
             tiles.firstOrNull { t -> pictureOf(t).let { r -> ev.rawX >= r[0] && ev.rawX < r[0] + r[2] && ev.rawY >= r[1] && ev.rawY < r[1] + r[3] } }?.let { t ->
@@ -601,6 +621,34 @@ class MainActivity : Activity(), OdpListener {
         }
         Odp.touch(handle, ids, xs, ys, states)
         return true
+    }
+
+    /** A finger held at the middle of the top edge brings this screen's panel; until then it goes to the computer. */
+    private fun heldAtTop(ev: android.view.MotionEvent): Boolean {
+        when (ev.actionMasked) {
+            android.view.MotionEvent.ACTION_DOWN -> {
+                taken = false
+                main.removeCallbacks(topHeld)
+                val (w, h) = stage.width to stage.height
+                if (ev.y < h / 12f && ev.x > w / 4f && ev.x < w * 3 / 4f) {
+                    held = ev.x to ev.y
+                    main.postDelayed(topHeld, 600)
+                }
+            }
+            android.view.MotionEvent.ACTION_MOVE -> if (kotlin.math.hypot(ev.x - held.first, ev.y - held.second) > 12 * resources.displayMetrics.density) main.removeCallbacks(topHeld)
+            else -> main.removeCallbacks(topHeld)
+        }
+        return taken
+    }
+
+    private var held = 0f to 0f
+    private var taken = false
+    private val topHeld = Runnable {
+        val r = pictureOf(bySlot[focused] ?: return@Runnable)
+        // The computer's finger comes up: the rest of this touch is the panel's.
+        Odp.touch(handle, intArrayOf(0), intArrayOf(norm(held.first, r[0], r[2])), intArrayOf(norm(held.second, r[1], r[3])), intArrayOf(2))
+        taken = true
+        openHere()
     }
 
     /** A stylus hovering over the screen. */
@@ -652,8 +700,13 @@ class MainActivity : Activity(), OdpListener {
             if (event.repeatCount == 0) event.startTracking()
             return true
         }
-        // A meeting room: Back held sends the presenter the remote controls away (pressed, it goes as usual).
-        if (code == KeyEvent.KEYCODE_BACK && showing && room) {
+        // Back held brings this screen's panel over the picture (a meeting room: it sends the presenter the remote controls
+        // away); pressed, it goes to the computer as usual. Menu and Settings, where a remote has them, bring it too.
+        if (showing && (code == KeyEvent.KEYCODE_MENU || code == KeyEvent.KEYCODE_SETTINGS)) {
+            if (event.repeatCount == 0) openHere()
+            return true
+        }
+        if (code == KeyEvent.KEYCODE_BACK && showing) {
             if (event.repeatCount == 0) event.startTracking()
             return true
         }
@@ -696,6 +749,30 @@ class MainActivity : Activity(), OdpListener {
             { i -> items[i].second() }, { panel.close() })
     }
 
+    /**
+     * This screen's panel over a computer's picture (SCREENS.md, "The panel over a picture"): its sound's timing, in step
+     * with other screens or not (when others show the same), and stop. It is about the computer the remote controls.
+     */
+    private fun openHere(line: Int = 0) {
+        val slot = focused
+        val tile = bySlot[slot] ?: return
+        hint.visibility = View.GONE
+        val t = runCatching { JSONObject(Odp.timing(handle, slot)) }.getOrNull() ?: return
+        val later = t.optInt("later_ms")
+        val inStep = !t.optBoolean("live")
+        val items = mutableListOf<Pair<String, () -> Unit>>(Timing.line(later) to { Odp.setLater(handle, slot, 0); openHere() })
+        if (t.optBoolean("grouped")) items += "In step with other screens: ${if (inStep) "on" else "off"}" to { Odp.setInStep(handle, slot, !inStep); openHere(1) }
+        items += "Stop showing ${tile.host}" to { panel.close(); Odp.end(handle, slot) }
+        items += "Close" to { panel.close() }
+        panel.show(Panel.Page("This screen", null, items.map { it.first }, line, if (touchDevice) "Tap a line · tap outside to close" else "◀ ▶ change · OK chooses · Back closes"),
+            { i -> items[i].second() }, { panel.close() }, over = true) { i, way ->
+            if (i == 0) {
+                Odp.setLater(handle, slot, later + way * Timing.STEP)
+                openHere()
+            } else if (i == 1 && t.optBoolean("grouped")) items[1].second()
+        }
+    }
+
     private fun roomLine() = if (room) "Stop being a meeting room's screen" else "Make this a meeting room's screen"
 
     /** About this screen: its name, address and version. */
@@ -736,8 +813,8 @@ class MainActivity : Activity(), OdpListener {
             focusNext()
             return true
         }
-        if (code == KeyEvent.KEYCODE_BACK && showing && room) {
-            if (focused != 0) Odp.end(handle, focused)
+        if (code == KeyEvent.KEYCODE_BACK && showing) {
+            if (!room) openHere() else if (focused != 0) Odp.end(handle, focused)
             return true
         }
         return super.onKeyLongPress(code, event)
@@ -759,7 +836,7 @@ class MainActivity : Activity(), OdpListener {
             }
             return true
         }
-        if (code == KeyEvent.KEYCODE_BACK && showing && room) {
+        if (code == KeyEvent.KEYCODE_BACK && showing) {
             if (event.isTracking && !event.isCanceled && !event.isLongPress) {
                 Keys.usage(code)?.let { u ->
                     Odp.key(handle, u, true, 0)

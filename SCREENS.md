@@ -27,6 +27,24 @@ Laid out for 1280 x 720 and scaled to the screen (taller screens keep the layout
   #A3B3BD, green #2EE0A4, link #6CC9EA, cards #121C25 at 82% with a #22303B line, 18 px corners.
 - Against burn-in, everything over the background moves a little every five minutes and dims after ten idle minutes.
 
+## The panel over a picture
+
+While a computer shows, the same panel sits at the top of the screen over the picture, which it leaves as it is. It is
+about the computer the remote controls. It goes with Back, when that computer stops, or by itself after 20 s.
+
+- **Opening it:** hold **Back** (Apple TV: **Menu**; Xbox: **B**), or press Menu or Settings where the remote has one; on
+  a tablet or phone, hold a finger at the middle of the top edge. A press of Back still goes to the computer. In a
+  meeting room a held Back sends the presenter away, as before, so there it is Menu or Settings only.
+- A hint says so for 5 s when a computer starts to show: "Hold Back for this screen's sound and stop".
+- Title "This screen"; the lines, in this order:
+  1. **◀ Sound timing: normal ▶** ("35 ms later", "20 ms earlier"): Left and Right move it 5 ms, held they go on; OK
+     puts it back to normal. 200 ms later at most, and no earlier than the sound has come.
+  2. **In step with other screens: on / off**, only when other screens show the same.
+  3. **Stop showing *computer***.
+  4. **Close**.
+- Under them: "◀ ▶ change · OK chooses · Back closes".
+- The receiver (odp) keeps what is chosen for each computer, applies it, and tells the computer (`sync.trim`).
+
 ## The settings panel
 
 Down (or Menu, or the platform's settings button) at rest opens it; a computer starting to show closes it.
