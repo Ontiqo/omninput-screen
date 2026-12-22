@@ -83,7 +83,8 @@ export const App = () => {
   const info = useRef({port: 0, fingerprint: '', paired: false});
   const held = useRef<{timer: ReturnType<typeof setTimeout> | null; fired: boolean}>({timer: null, fired: false});
   const hereTimers = useRef<{gone?: ReturnType<typeof setTimeout>; hint?: ReturnType<typeof setTimeout>; turn?: ReturnType<typeof setTimeout>}>({});
-  const backHeld = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // The remote's buttons that are down: held, a button's press comes again and again.
+  const buttons = useRef(new Set<string>());
   // The keys down at the computer now.
   const down = useRef(new Set<number>());
   const pads = useRef(new Map<string, {index: number; state: PadState}>());
@@ -383,9 +384,15 @@ export const App = () => {
 
   useTVEventHandler((evt) => {
     const type = evt.eventType;
-    const pressed = evt.eventKeyAction === 0;
-    const up = evt.eventKeyAction === 1;
+    // Vega sends Menu only as it is let go: that is its press.
+    const pressed = type === 'menu' ? evt.eventKeyAction === 1 : evt.eventKeyAction === 0;
+    const up = type !== 'menu' && evt.eventKeyAction === 1;
     const s = state.current;
+    if (up) buttons.current.delete(type);
+    else if (pressed && type !== 'menu') {
+      if (type === 'select' && buttons.current.has(type)) return;
+      buttons.current.add(type);
+    }
     if (s.settings) {
       if (renaming || !pressed) return;
       if (type === 'up') setItem((i) => (i + lines.length - 1) % lines.length);
@@ -407,7 +414,10 @@ export const App = () => {
           setRoom(!state.current.room);
         }, HOLD_MS);
       } else if (type === 'select' && up) {
-        if (held.current.timer) clearTimeout(held.current.timer);
+        // (Only its own press: the one that chose Stop in the panel opens no PIN.)
+        if (!held.current.timer) return;
+        clearTimeout(held.current.timer);
+        held.current.timer = null;
         if (!held.current.fired) OdpReceiver.pairing(true);
       }
       return;
@@ -426,28 +436,17 @@ export const App = () => {
           focus(s.tiles[(i + 1) % s.tiles.length].slot);
         }, HOLD_MS);
       } else if (up) {
-        if (held.current.timer) clearTimeout(held.current.timer);
+        if (!held.current.timer) return;
+        clearTimeout(held.current.timer);
+        held.current.timer = null;
         if (!held.current.fired) sendKey(0x28);
       }
       return;
     }
-    // Back held, or Menu: this screen's panel (Back pressed goes as Escape, when it is let go).
+    // Menu: this screen's panel. (Not Back held, as elsewhere: Vega sends Back only once it is let go, however long it
+    // was held.)
     if (type === 'menu') {
       if (pressed) openHere();
-      return;
-    }
-    if (type === 'back') {
-      if (pressed) {
-        if (backHeld.current) return;
-        backHeld.current = setTimeout(() => {
-          backHeld.current = null;
-          openHere();
-        }, HOLD_MS);
-      } else if (up && backHeld.current) {
-        clearTimeout(backHeld.current);
-        backHeld.current = null;
-        sendKey(0x29);
-      }
       return;
     }
     const usage = remoteUsage(type);
@@ -520,7 +519,7 @@ export const App = () => {
           </View>
         ) : hinting ? (
           <View style={[styles.at, {left: 0, right: 0, top: u(40), alignItems: 'center'}]}>
-            <Text style={styles.hint}>Hold Back for this screen's sound and stop</Text>
+            <Text style={styles.hint}>Press Menu for this screen's sound and stop</Text>
           </View>
         ) : null}
       </View>

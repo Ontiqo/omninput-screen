@@ -33,7 +33,8 @@ While a computer shows, the same panel sits at the top of the screen over the pi
 about the computer the remote controls. It goes with Back, when that computer stops, or by itself after 20 s.
 
 - **Opening it:** hold **Back**, or press Menu or Settings where the remote has one. On an Apple TV hold **Play/Pause**
-  (tvOS itself takes a held Menu to the Home Screen); on an Xbox controller hold **View and Menu** together (B is held in
+  (tvOS itself takes a held Menu to the Home Screen); on Fire TV with Vega press **Menu** (Back reaches the app only once
+  it is let go); on an Xbox controller hold **View and Menu** together (B is held in
   games, and goes straight to the computer). On a tablet or phone, hold a finger at the middle of the top edge, or a
   mouse's button there; on a keyboard, Ctrl+Alt+Home (a Mac's: Control-Option-Home). A press of Back still goes to the
   computer. Keys held when it opens are let go there, and the press that closes it is not the computer's.

@@ -2,13 +2,14 @@
 # This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0.
 # If a copy of the MPL was not distributed with this file, You can obtain one at https://mozilla.org/MPL/2.0/.
 #
-# This screen's panel over a picture (SCREENS.md), in the running Vega Virtual Device with a Debug vpkg: odp-check casts
+# This screen's panel over a picture (SCREENS.md), in the running Vega Virtual Device with a Release vpkg (in a Debug one
+# Menu opens React Native's own menu too); needs tesseract, to read the PIN. odp-check casts
 # from inside the device, and the remote's buttons come from its input injector. Pictures: test/panel-*.png.
 #   test/panel-check.sh [vpkg]
 set -uo pipefail
 here=$(cd "$(dirname "$0")/.." && pwd)
 odp=${ODP_DIR:-$here/../../odp}
-vpkg=${1:-$(ls "$here"/app/build/x86_64-debug/*.vpkg | head -n 1)}
+vpkg=${1:-$(ls "$here"/app/build/x86_64-release/*.vpkg | head -n 1)}
 app=app.omninput.screen.main
 sdk=${VEGA_SDK:-$(ls -d "$HOME"/vega/sdk/vega-sdk/main/* | sort -V | tail -n 1)}
 vda=$sdk/bin/tools/vda
@@ -28,22 +29,20 @@ rustup target add x86_64-unknown-linux-musl >/dev/null 2>&1
 cargo build -q --release --manifest-path "$odp/Cargo.toml" -p odp-check --target x86_64-unknown-linux-musl || exit 1
 "$vda" push "$odp/target/x86_64-unknown-linux-musl/release/odp-check" /tmp/odp-check >/dev/null
 "$vda" shell chmod 755 /tmp/odp-check
-log=$(mktemp) cast=$out/panel-cast.log
-vega device terminate-app --appName "$app" >/dev/null 2>&1
-vega device start-log-stream > "$log" 2>&1 &
-logger=$!
-trap 'kill $logger $caster 2>/dev/null; "$vda" shell "pkill odp-check; rm -f /tmp/odp-check" >/dev/null 2>&1; rm -f "$log"' EXIT
+cast=$out/panel-cast.log
 caster=
-sleep 3
+trap 'kill $caster 2>/dev/null; "$vda" shell "pkill odp-check; rm -f /tmp/odp-check" >/dev/null 2>&1' EXIT
+vega device terminate-app --appName "$app" >/dev/null 2>&1
 vega run-app "$vpkg" "$app" -d VirtualDevice
+# A Release build doesn't log the PIN: OK shows it, and it is read off the screen.
 pin=
-for i in $(seq 40); do
-  sleep 1
-  [ $((i % 8)) = 0 ] && press KEY_ENTER
-  pin=$(grep -o '"pin":"[0-9]\{6\}"' "$log" | tail -n 1 | grep -o '[0-9]\{6\}')
+for i in 1 2 3; do
+  sleep 4; press KEY_ENTER; sleep 1
+  shot panel-0-pin.png
+  pin=$(tesseract "$out/panel-0-pin.png" - --psm 11 2>/dev/null | tr -d ' ' | grep -oE '^[0-9]{6}$' | head -n 1)
   [ -n "$pin" ] && break
 done
-[ -n "$pin" ] || { echo "no PIN in the log"; exit 1; }
+[ -n "$pin" ] || { echo "no PIN read (test/panel-0-pin.png)"; exit 1; }
 ip=$("$vda" shell "cat /proc/net/fib_trie" | tr -d '\r' | awk '/\|--/ {a=$2} /32 host LOCAL/ && a !~ /^127\./ {print a; exit}')
 "$vda" shell "/tmp/odp-check ${ip:-10.0.2.16}:54330 $pin --show 90 --name Laptop --target 200" > "$cast" 2>&1 &
 caster=$!
@@ -53,10 +52,10 @@ last() { grep -o 'sound moved -\?[0-9]* ms' "$cast" | tail -n 1 | grep -o '\-\?[
 press KEY_BACK
 ok 'grep -q "key 41 true" "$cast"' "Back pressed goes to the computer"
 before=$(grep -c "^key" "$cast")
-hold KEY_BACK 1200
+press KEY_MENU
 shot panel-2-open.png
 press KEY_RIGHT; press KEY_RIGHT; press KEY_RIGHT; press KEY_LEFT
-ok '[ "$(last)" = 10 ]' "Back held opens it, and Left and Right move the sound ($(last) ms)"
+ok '[ "$(last)" = 10 ]' "Menu opens it, and Left and Right move the sound ($(last) ms)"
 hold KEY_RIGHT 1500
 ok '[ "$(last)" -gt 20 ]' "held, it goes on ($(last) ms)"
 press KEY_DOWN; press KEY_ENTER
@@ -68,9 +67,16 @@ press KEY_BACK
 shot panel-4-closed.png
 press KEY_ENTER
 ok '[ "$(grep -c "^key" "$cast")" -gt "$before" ]' "Back closes it, and the remote is the computer's again"
-hold KEY_BACK 1200
+press KEY_MENU
 press KEY_DOWN; press KEY_DOWN; press KEY_ENTER
 sleep 1
 ok 'grep -q "the screen ended it" "$cast"' "Stop sends the computer away"
 shot panel-5-stopped.png
+# At rest (look at the pictures): Menu opens the settings, Back closes them, OK held turns a meeting room's screen on.
+press KEY_MENU
+shot panel-6-settings.png
+press KEY_BACK
+hold KEY_ENTER 1500
+shot panel-7-room.png
+hold KEY_ENTER 1500
 exit $failed

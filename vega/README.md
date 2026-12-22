@@ -61,6 +61,10 @@ this repository (or `ODP_DIR`).
   [MSE players](https://developer.amazon.com/docs/vega/2.0/mse-players.html)
 - **Sound**: the receiver decodes Opus to PCM; `KeplerAudioInterface`'s AudioStream plays 48 kHz 16-bit stereo,
   with audio focus as media, and states its latency (sent to the computer as `sync.output`).
+- **This screen's panel over a picture** (../SCREENS.md): **Menu** opens it. In the virtual device Back reaches the app
+  only once it is let go (press and release together, however long it was held), and Menu only as a release; a held
+  button's press comes again every 200 ms. `test/panel-check.sh` drives it with a Release vpkg: in a Debug one, Menu also
+  opens React Native's own menu. Build with the virtual device stopped if the machine has under 8 GB.
 - **Input**: `useTVEventHandler` (D-pad, select, back, play/pause, numbers), `useKeplerBackHandler`,
   `useGamepadEventHandler` (buttons, sticks, triggers).
   [gamepad](https://developer.amazon.com/docs/react-native-vega/0.83/useGamepadEventHandler)
@@ -103,8 +107,7 @@ for 4 GB and 4 cores, so the image's `config.ini` was set to 2 GB and 2 cores fo
   JavaScript in the virtual device: used at start, the app was killed as not responding while creating its surface;
   used while a picture shows, no more pictures were taken and no keys went. So the app doesn't pass on a keyboard
   yet; the remote's keys (arrows, OK, Back, play/pause, numbers) do go. Try again on a stick and with later SDKs.
-- The meeting room's "Back held ends the presenter", OK held to move between computers, and rename (the TV's on-screen
-  keyboard) weren't driven in the check.
+- OK held to move between computers, and rename (the TV's on-screen keyboard), weren't driven in the check.
 - The app's icon: `app/assets/image/omninput_screen_icon.png` (512x512 PNG, the store icon), named in the manifest's
   `[package] icon = "@image/..."` as Amazon's manifest reference asks (2026-12-19). Vega documents no splash image.
 
