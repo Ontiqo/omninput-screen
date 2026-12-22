@@ -13,8 +13,8 @@
 namespace OdpReceiverTurboModule {
 
 /// The cast's sound through Vega's audio server (an AudioStream playback, 48 kHz stereo 16-bit, with audio focus as
-/// media): each 10 ms frame the receiver hands over is due at a time on this TV's clock; it is written when it would
-/// reach the speaker then, left out when it's already too late, so the sound stays with the picture and the group.
+/// media): each 10 ms frame the receiver hands over is due at a time on this TV's clock; it is heard
+/// then (Playout), so the sound stays with the picture and the group.
 class Sound {
 public:
   Sound();
@@ -38,6 +38,8 @@ private:
   std::condition_variable wake_;
   std::deque<Frame> frames_;
   bool quit_ = false;
+  /// The next frame starts afresh (after `stop`).
+  bool fresh_ = false;
   int64_t latencyUs_ = 0;
   std::thread thread_;
 };
