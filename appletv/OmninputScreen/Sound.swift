@@ -129,7 +129,11 @@ final class Sound {
         guard let node = player.lastRenderTime, node.isHostTimeValid, let time = player.playerTime(forNodeTime: node) else { return now }
         let hostNow = mach_absolute_time()
         let renderedAt = now - Int64(AVAudioTime.seconds(forHostTime: hostNow > node.hostTime ? hostNow - node.hostTime : 0) * 1e6)
-        let ahead = max(0, scheduled - time.sampleTime)
+        // The player goes on counting while it has nothing to play (before the first sound, or when some came late),
+        // and the next sound starts where it is by then: without this it would be told to land too early for as long
+        // as that gap was.
+        scheduled = max(scheduled, time.sampleTime)
+        let ahead = scheduled - time.sampleTime
         // What the TV adds after the box (HDMI, the TV's own processing) as tvOS reports it.
         #if os(macOS)
         let latency = Int64(engine.outputNode.presentationLatency * 1e6)
