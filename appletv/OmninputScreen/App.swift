@@ -56,6 +56,8 @@ final class Tile {
     let video = AVSampleBufferDisplayLayer()
     let h264 = H264()
     var region: CGRect?
+    /// Its computer's name.
+    var host = ""
     var delays: [Int64] = []
     var reported = Date()
 
@@ -100,6 +102,9 @@ final class ScreenController: GCEventViewController {
     private let stage = UIView()
     /// A meeting room's code, kept in a corner while someone shows their screen.
     private let code = UILabel()
+    /// How to bring this screen's panel over a picture, for 5 s when one starts.
+    private let hint = UILabel()
+    private var unhint: Timer?
     private var pin: String?
     private var timebase: CMTimebase?
     private var sound: Sound?
@@ -147,14 +152,27 @@ final class ScreenController: GCEventViewController {
         }
         view.addSubview(stage)
         view.addSubview(waiting)
-        code.textColor = UIColor(red: 0xE9 / 255, green: 0xF1 / 255, blue: 0xF5 / 255, alpha: 1)
-        code.font = .systemFont(ofSize: 30, weight: .medium)
-        code.textAlignment = .center
-        code.backgroundColor = UIColor(red: 18 / 255, green: 28 / 255, blue: 37 / 255, alpha: 0.82)
-        code.layer.cornerRadius = 16
-        code.clipsToBounds = true
-        code.isHidden = true
-        view.addSubview(code)
+        for badge in [code, hint] {
+            badge.textColor = UIColor(red: 0xE9 / 255, green: 0xF1 / 255, blue: 0xF5 / 255, alpha: 1)
+            badge.font = .systemFont(ofSize: 30, weight: .medium)
+            badge.textAlignment = .center
+            badge.backgroundColor = UIColor(red: 18 / 255, green: 28 / 255, blue: 37 / 255, alpha: 0.82)
+            badge.layer.cornerRadius = 16
+            badge.clipsToBounds = true
+            badge.isHidden = true
+            view.addSubview(badge)
+        }
+        #if os(tvOS)
+        hint.text = "Hold Menu for this screen's sound and stop"
+        #elseif targetEnvironment(macCatalyst)
+        hint.text = "Click and hold here for this screen's sound and stop"
+        #else
+        hint.text = "Hold a finger here for this screen's sound and stop"
+        #endif
+        #if os(iOS)
+        hint.font = .systemFont(ofSize: 20, weight: .medium)
+        hint.adjustsFontSizeToFitWidth = true
+        #endif
         view.addSubview(panel)
         start()
     }
@@ -168,6 +186,9 @@ final class ScreenController: GCEventViewController {
         arrange()
         let size = code.intrinsicContentSize
         code.frame = CGRect(x: view.bounds.width - size.width - 48 - 60, y: view.bounds.height - size.height - 24 - 60, width: size.width + 48, height: size.height + 24)
+        let h = hint.intrinsicContentSize
+        let w = min(h.width + 48, view.bounds.width - 32)
+        hint.frame = CGRect(x: (view.bounds.width - w) / 2, y: view.safeAreaInsets.top + 16, width: w, height: h.height + 24)
     }
 
     /// The tiles side by side, as the computers' viewers lay them out: columns first, then rows; a thin frame round
@@ -462,8 +483,12 @@ final class ScreenController: GCEventViewController {
             } else {
                 tile.region = nil
             }
+            tile.host = (e["host"] as? String) ?? "the computer"
             arrange()
             showCode()
+            hint.isHidden = false
+            unhint?.invalidate()
+            unhint = Timer.scheduledTimer(withTimeInterval: 5, repeats: false) { [weak self] _ in self?.hint.isHidden = true }
             reportOutput()
             // Its codec (the computer chose it from this screen's list).
             let hevc = (e["codec"] as? String) == "hevc"
@@ -476,6 +501,8 @@ final class ScreenController: GCEventViewController {
             waiting.wake()
             let slot = UInt32(e["slot"] as? Int ?? 0)
             guard let tile = bySlot[slot] else { return }
+            if slot == focused { panel.close() }
+            hint.isHidden = true
             slotsLock.lock()
             bySlot[slot] = nil
             slotsLock.unlock()
@@ -510,7 +537,12 @@ final class ScreenController: GCEventViewController {
     }
 
     @objc private func held(_ g: UILongPressGestureRecognizer) {
-        if !showing && !panel.isOpen && g.state == .began { openSettings() }
+        guard !panel.isOpen, g.state == .began else { return }
+        if !showing { openSettings(); return }
+        // The middle of the top edge: this screen's panel over the picture.
+        let p = g.location(in: view)
+        guard p.y < view.safeAreaInsets.top + max(44, view.bounds.height / 12), p.x > view.bounds.width / 4, p.x < view.bounds.width * 3 / 4 else { return }
+        openHere()
     }
     #endif
 
@@ -599,6 +631,68 @@ final class ScreenController: GCEventViewController {
                   back: { [weak self] in self?.openSettings(at: "Rename this screen…") })
     }
 
+    /// This screen's panel over a computer's picture (SCREENS.md, "The panel over a picture"): its sound's timing, in step
+    /// with other screens or not (when others show the same), and stop. It is about the computer the remote controls.
+    private func openHere(line: Int? = nil) {
+        let slot = focused
+        guard let tile = bySlot[slot], let c = odp_receiver_timing(receiver, slot) else { return }
+        let json = String(cString: c)
+        odp_receiver_free_string(c)
+        guard let t = (try? JSONSerialization.jsonObject(with: Data(json.utf8))) as? [String: Any], let later = t["later_ms"] as? Int else { return }
+        hint.isHidden = true
+        let inStep = !(t["live"] as? Bool ?? false), grouped = t["grouped"] as? Bool ?? false
+        let r = receiver
+        let step = { [weak self] in
+            odp_receiver_set_in_step(r, slot, !inStep)
+            self?.openHere(line: 1)
+        }
+        let says = later > 0 ? "\(later) ms later" : later < 0 ? "\(-later) ms earlier" : "normal"
+        var items: [(String, () -> Void)] = [("◀  Sound timing: \(says)  ▶", { [weak self] in
+            _ = odp_receiver_set_later(r, slot, 0)
+            self?.openHere(line: 0)
+        })]
+        if grouped { items.append(("In step with other screens: \(inStep ? "on" : "off")", step)) }
+        items.append(("Stop showing \(tile.host)", { [weak self] in
+            self?.panel.close()
+            odp_receiver_end(r, slot)
+        }))
+        items.append(("Close", { [weak self] in self?.panel.close() }))
+        letGo()
+        #if os(tvOS)
+        let keys = "◀ ▶ change · Select chooses · Menu closes"
+        #else
+        let keys = hints.list
+        #endif
+        // A meeting room: on Stop, so the next press sends the presenter away.
+        panel.show(Panel.Page(title: "This screen", text: nil, lines: items.map { $0.0 }, chosen: line ?? (room ? items.count - 2 : 0), hint: keys),
+                   choose: { i in items[i].1() }, back: { [weak self] in self?.panel.close() }, over: true) { [weak self] i, way in
+            if i == 0 {
+                _ = odp_receiver_set_later(r, slot, Int32(later + way * 5))
+                self?.openHere(line: 0)
+            } else if i == 1, grouped { step() }
+        }
+    }
+
+    /// The keys held at the computer now.
+    private var down: Set<UInt16> = []
+
+    /// What is held as the panel opens comes up at the computer: its own let go is the panel's.
+    private func letGo() {
+        for u in down { odp_receiver_key(receiver, u, false, 0) }
+        down = []
+        #if os(iOS)
+        let ids = Array(fingers.values)
+        fingers = [:]
+        if !ids.isEmpty {
+            let at = [UInt16](repeating: 0x7FFF, count: ids.count)
+            odp_receiver_touch(receiver, ids.count, ids, at, [UInt16](repeating: 0, count: ids.count), [UInt8](repeating: 2, count: ids.count))
+        }
+        #if targetEnvironment(macCatalyst)
+        odp_receiver_pointer(receiver, 0x7FFF, 0, 0, 0)
+        #endif
+        #endif
+    }
+
     #if os(iOS)
 
     /// Fingers' ids for the screen (small numbers, kept while each finger is down).
@@ -616,14 +710,15 @@ final class ScreenController: GCEventViewController {
 
     #if targetEnvironment(macCatalyst)
     @objc private func hovered(_ g: UIHoverGestureRecognizer) {
-        guard showing, let tile = bySlot[focused] else { return }
+        guard showing, !panel.isOpen, let tile = bySlot[focused] else { return }
         let r = pictureRect(tile), p = g.location(in: view)
         odp_receiver_pointer(receiver, UInt16(max(0, min(1, (p.x - r.minX) / max(r.width, 1))) * 65535), UInt16(max(0, min(1, (p.y - r.minY) / max(r.height, 1))) * 65535), 0, 0)
     }
     #endif
 
     private func touches(_ touches: Set<UITouch>, _ event: UIEvent?, ending: Bool, began: Bool) {
-        guard showing else { return }
+        // The panel over the picture has the touches while it's open.
+        guard showing, !panel.isOpen else { return }
         // A finger on another computer's tile gives it the keyboard and the touch.
         if began, tiles.count > 1, let p = touches.first?.location(in: view), let t = tiles.first(where: { $0.view.frame.contains(p) }), t.slot != focused {
             setFocus(t.slot)
@@ -694,8 +789,8 @@ final class ScreenController: GCEventViewController {
 
     @objc private func swiped(_ g: UISwipeGestureRecognizer) {
         checkLog("odp swipe \(g.name ?? "") showing=\(tiles.count)")
-        if panel.isOpen, g.direction == .up || g.direction == .down {
-            panel.swiped(up: g.direction == .up)
+        if panel.isOpen {
+            panel.swiped(g.direction)
             return
         }
         guard showing, let key = g.name.flatMap({ UInt16($0) }) else { return }
@@ -738,7 +833,7 @@ final class ScreenController: GCEventViewController {
     override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
         waiting.wake()
         // The settings, while open, have the remote and the keyboard.
-        if panel.isOpen, !showing, panel.pressed(presses) { return }
+        if panel.isOpen, panel.pressed(presses) { return }
         checkLog("odp press \(presses.map { "\($0.type.rawValue)" }.joined(separator: ",")) showing=\(tiles.count)")
         // Several computers showing: the centre button held moves the remote to the next one (pressed, it goes to the
         // computer as usual, when it is let go).
@@ -755,13 +850,13 @@ final class ScreenController: GCEventViewController {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.8, execute: hold)
             return
         }
-        // A meeting room: Menu held sends the presenter the remote controls away (pressed, it goes as usual).
-        if room, showing, presses.contains(where: { $0.type == .menu }) {
+        // Menu held brings this screen's panel over the picture (pressed, it goes to the computer as usual, when let go).
+        if showing, presses.contains(where: { $0.type == .menu }) {
             menuWasHold = false
             let hold = DispatchWorkItem { [weak self] in
                 guard let self, self.focused != 0 else { return }
                 self.menuWasHold = true
-                odp_receiver_end(self.receiver, self.focused)
+                self.openHere()
             }
             menuHeld = hold
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.8, execute: hold)
@@ -788,24 +883,32 @@ final class ScreenController: GCEventViewController {
             super.pressesBegan(presses, with: event)
             return
         }
-        for p in presses { if let u = usage(p) { odp_receiver_key(receiver, u, true, modifiers(p)) } }
+        // A keyboard: Control-Option-Home brings this screen's panel, as in Omninput on a computer.
+        if let k = presses.first(where: { $0.key?.keyCode == .keyboardHome })?.key, k.modifierFlags.contains([.control, .alternate]) {
+            openHere()
+            return
+        }
+        for p in presses { if let u = usage(p) { down.insert(u); odp_receiver_key(receiver, u, true, modifiers(p)) } }
     }
 
     private var menuHeld: DispatchWorkItem?
     private var menuWasHold = false
 
     override func pressesEnded(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
-        // The settings took the press when it began (Menu there goes back, not out of the app).
-        if panel.isOpen, !showing, !presses.contains(where: { $0.type == .select && selectHeld != nil }) { return }
-        if room, showing, presses.contains(where: { $0.type == .menu }) {
-            menuHeld?.cancel()
+        panel.released()
+        if let hold = menuHeld, presses.contains(where: { $0.type == .menu }) {
+            hold.cancel()
             menuHeld = nil
-            if !menuWasHold {
+            if !menuWasHold, showing {
                 odp_receiver_key(receiver, 0x29, true, 0)
                 odp_receiver_key(receiver, 0x29, false, 0)
             }
             return
         }
+        // The panel took the press when it began (Menu there goes back, not out of the app).
+        if panel.isOpen, !presses.contains(where: { $0.type == .select && selectHeld != nil }) { return }
+        // Its last press closed it: that press's let go does nothing here either.
+        if presses.contains(where: { $0.type == .select }), selectHeld == nil, !showing || tiles.count > 1 { return }
         if tiles.count > 1, presses.contains(where: { $0.type == .select }) {
             selectHeld?.cancel()
             selectHeld = nil
@@ -825,7 +928,7 @@ final class ScreenController: GCEventViewController {
             super.pressesEnded(presses, with: event)
             return
         }
-        for p in presses { if let u = usage(p) { odp_receiver_key(receiver, u, false, modifiers(p)) } }
+        for p in presses { if let u = usage(p) { down.remove(u); odp_receiver_key(receiver, u, false, modifiers(p)) } }
     }
 }
 

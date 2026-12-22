@@ -8,6 +8,9 @@ import UIKit
 /// sentence when the page has one, its lines (the chosen one outlined in green) and the keys' hint. Up and Down
 /// choose, the centre button (or Return) does it, Menu (or Escape) goes back a page or closes; on an iPad, iPhone
 /// or Mac a line is tapped or clicked, and a tap outside the panel closes it.
+///
+/// Over a computer's picture it sits at the top and leaves the picture as it is (`over`); Left and Right change the
+/// chosen line (`change`), and it goes after 20 s without a press or a tap.
 final class Panel: UIView, UITextFieldDelegate {
     struct Page {
         var title: String
@@ -30,6 +33,11 @@ final class Panel: UIView, UITextFieldDelegate {
     private var chosen = 0
     private var choose: (Int) -> Void = { _ in }
     private var back: () -> Void = {}
+    private var change: ((Int, Int) -> Void)?
+    private var over = false
+    private var gone: Timer?
+    /// Left or Right held: the line goes on changing.
+    private var again: Timer?
     private var keep: ((String) -> Void)?
     private let field = UITextField()
 
@@ -67,8 +75,12 @@ final class Panel: UIView, UITextFieldDelegate {
 
     required init?(coder: NSCoder) { fatalError() }
 
-    /// Shows `page`; `choose` gets the line chosen, `back` is Menu's (or Escape's).
-    func show(_ page: Page, choose: @escaping (Int) -> Void, back: @escaping () -> Void) {
+    /// Shows `page`; `choose` gets the line chosen, `back` is Menu's (or Escape's), `change` a line and -1 or 1.
+    func show(_ page: Page, choose: @escaping (Int) -> Void, back: @escaping () -> Void, over: Bool = false, change: ((Int, Int) -> Void)? = nil) {
+        self.over = over
+        self.change = change
+        backgroundColor = over ? .clear : UIColor(white: 0, alpha: 0.6)
+        stay()
         self.page = page
         self.choose = choose
         self.back = back
@@ -107,7 +119,26 @@ final class Panel: UIView, UITextFieldDelegate {
         field.becomeFirstResponder()
     }
 
+    /// Over a picture it goes by itself, 20 s after the last press or tap.
+    private func stay() {
+        gone?.invalidate()
+        gone = over ? Timer.scheduledTimer(withTimeInterval: 20, repeats: false) { [weak self] _ in self?.close() } : nil
+    }
+
+    private func turn(_ way: Int) {
+        guard let change, !rows.isEmpty else { return }
+        change(chosen, way)
+    }
+
+    /// A press let go.
+    func released() {
+        again?.invalidate()
+        again = nil
+    }
+
     func close() {
+        released()
+        gone?.invalidate()
         field.resignFirstResponder()
         keep = nil
         isHidden = true
@@ -140,12 +171,16 @@ final class Panel: UIView, UITextFieldDelegate {
             }
             return false
         }
+        stay()
+        released()
         for p in presses {
             var type = p.type
             if let key = p.key {
                 switch key.keyCode {
                 case .keyboardUpArrow: type = .upArrow
                 case .keyboardDownArrow: type = .downArrow
+                case .keyboardLeftArrow: type = .leftArrow
+                case .keyboardRightArrow: type = .rightArrow
                 case .keyboardReturnOrEnter, .keypadEnter, .keyboardSpacebar: type = .select
                 case .keyboardEscape: type = .menu
                 default: break
@@ -154,6 +189,17 @@ final class Panel: UIView, UITextFieldDelegate {
             switch type {
             case .upArrow: if !rows.isEmpty { move(to: (chosen + rows.count - 1) % rows.count) }
             case .downArrow: if !rows.isEmpty { move(to: (chosen + 1) % rows.count) }
+            case .leftArrow, .rightArrow:
+                guard change != nil else { break }
+                let way = type == .leftArrow ? -1 : 1
+                turn(way)
+                let first = Date().addingTimeInterval(0.5)
+                let t = Timer(fire: first, interval: 0.1, repeats: true) { [weak self] _ in
+                    self?.stay()
+                    self?.turn(way)
+                }
+                RunLoop.main.add(t, forMode: .common)
+                again = t
             case .select: if !rows.isEmpty { choose(chosen) }
             case .menu: back()
             case .playPause: close()
@@ -164,10 +210,15 @@ final class Panel: UIView, UITextFieldDelegate {
         return true
     }
 
-    /// A swipe on the Apple TV remote's surface: up or down moves the line chosen.
-    func swiped(up: Bool) {
+    /// A swipe on the Apple TV remote's surface: up or down moves the line chosen, left or right changes it.
+    func swiped(_ d: UISwipeGestureRecognizer.Direction) {
         guard !rows.isEmpty, keep == nil else { return }
-        move(to: up ? (chosen + rows.count - 1) % rows.count : (chosen + 1) % rows.count)
+        stay()
+        switch d {
+        case .up: move(to: (chosen + rows.count - 1) % rows.count)
+        case .down: move(to: (chosen + 1) % rows.count)
+        default: turn(d == .left ? -1 : 1)
+        }
     }
 
     private func move(to i: Int) {
@@ -186,7 +237,9 @@ final class Panel: UIView, UITextFieldDelegate {
         let gap = rows.count > 1 ? (rows[1].frame.minY - rows[0].frame.maxY) / 2 : 0
         if let i = rows.firstIndex(where: { $0.frame.insetBy(dx: 0, dy: -gap).contains(p) }) {
             move(to: i)
-            choose(i)
+            stay()
+            // A line that changes: its left half is Left, its right half Right.
+            if change != nil, page.lines[i].hasPrefix("◀") { turn(p.x < box.bounds.midX ? -1 : 1) } else { choose(i) }
         }
     }
     #endif
@@ -261,7 +314,7 @@ final class Panel: UIView, UITextFieldDelegate {
         y += hh + pad
         box.layer.cornerRadius = 18 * k
         box.layer.borderWidth = max(1, k)
-        var top = max(16 * k, (bounds.height - y) / 2)
+        var top = over ? safeAreaInsets.top + 16 * k : max(16 * k, (bounds.height - y) / 2)
         #if os(iOS) && !targetEnvironment(macCatalyst)
         // Typing a name: at the top, clear of the keyboard.
         if !field.isHidden { top = safeAreaInsets.top + 16 }

@@ -37,6 +37,12 @@ void odp_receiver_decoder_failed(const OdpReceiver *r, uint32_t slot);
 void odp_receiver_latency(const OdpReceiver *r, uint32_t slot, int64_t video_us);
 /// Sends a host away (a meeting room's screen ending a presenter).
 void odp_receiver_end(const OdpReceiver *r, uint32_t slot);
+/// When this computer's sound plays: `{later_ms, live, grouped, earliest_ms}`; free with odp_receiver_free_string.
+char *odp_receiver_timing(const OdpReceiver *r, uint32_t slot);
+/// Moves its sound (ms; below zero earlier), kept for that computer; returns what it became.
+int32_t odp_receiver_set_later(const OdpReceiver *r, uint32_t slot, int32_t ms);
+/// In step with other screens, or as soon as it comes.
+void odp_receiver_set_in_step(const OdpReceiver *r, uint32_t slot, bool on);
 /// Which slot the remote and keyboard control (and whose sound plays).
 void odp_receiver_focus(const OdpReceiver *r, uint32_t slot);
 void odp_receiver_cinema_status(const OdpReceiver *r, int64_t position_ms, bool playing, const char *error);

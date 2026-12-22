@@ -380,12 +380,10 @@ class MainActivity : Activity(), OdpListener {
                 tile.start(e.getInt("w"), e.getInt("h"), e.optString("codec", "h264"))
                 arrange()
                 showCode()
-                if (!room || touchDevice) {
-                    hint.text = if (touchDevice) "Hold a finger here for this screen's sound and stop" else "Hold Back for this screen's sound and stop"
-                    hint.visibility = View.VISIBLE
-                    main.removeCallbacks(unhint)
-                    main.postDelayed(unhint, 5_000)
-                }
+                hint.text = if (touchDevice) "Hold a finger here for this screen's sound and stop" else "Hold Back for this screen's sound and stop"
+                hint.visibility = View.VISIBLE
+                main.removeCallbacks(unhint)
+                main.postDelayed(unhint, 5_000)
             }
             "stopped" -> {
                 val tile = bySlot.remove(e.optInt("slot")) ?: return
@@ -641,6 +639,9 @@ class MainActivity : Activity(), OdpListener {
         return taken
     }
 
+    /** The keys held at the computer now. */
+    private val down = mutableSetOf<Int>()
+
     private var held = 0f to 0f
     private var taken = false
     private val topHeld = Runnable {
@@ -700,8 +701,7 @@ class MainActivity : Activity(), OdpListener {
             if (event.repeatCount == 0) event.startTracking()
             return true
         }
-        // Back held brings this screen's panel over the picture (a meeting room: it sends the presenter the remote controls
-        // away); pressed, it goes to the computer as usual. Menu and Settings, where a remote has them, bring it too.
+        // Back held brings this screen's panel over the picture; pressed, it goes to the computer as usual. Menu and Settings, where a remote has them, bring it too.
         if (showing && (code == KeyEvent.KEYCODE_MENU || code == KeyEvent.KEYCODE_SETTINGS)) {
             if (event.repeatCount == 0) openHere()
             return true
@@ -716,7 +716,13 @@ class MainActivity : Activity(), OdpListener {
             return true
         }
         if (!showing) return super.onKeyDown(code, event)
+        // A keyboard: Ctrl+Alt+Home brings this screen's panel, as in Omninput on a computer.
+        if (code == KeyEvent.KEYCODE_MOVE_HOME && event.isCtrlPressed && event.isAltPressed) {
+            openHere()
+            return true
+        }
         val usage = Keys.usage(code) ?: return super.onKeyDown(code, event)
+        down += usage
         Odp.key(handle, usage, true, Keys.modifiers(event))
         return true
     }
@@ -753,22 +759,27 @@ class MainActivity : Activity(), OdpListener {
      * This screen's panel over a computer's picture (SCREENS.md, "The panel over a picture"): its sound's timing, in step
      * with other screens or not (when others show the same), and stop. It is about the computer the remote controls.
      */
-    private fun openHere(line: Int = 0) {
+    private fun openHere(line: Int? = null) {
         val slot = focused
         val tile = bySlot[slot] ?: return
         hint.visibility = View.GONE
         val t = runCatching { JSONObject(Odp.timing(handle, slot)) }.getOrNull() ?: return
         val later = t.optInt("later_ms")
         val inStep = !t.optBoolean("live")
-        val items = mutableListOf<Pair<String, () -> Unit>>(Timing.line(later) to { Odp.setLater(handle, slot, 0); openHere() })
+        val items = mutableListOf<Pair<String, () -> Unit>>(Timing.line(later) to { Odp.setLater(handle, slot, 0); openHere(0) })
         if (t.optBoolean("grouped")) items += "In step with other screens: ${if (inStep) "on" else "off"}" to { Odp.setInStep(handle, slot, !inStep); openHere(1) }
         items += "Stop showing ${tile.host}" to { panel.close(); Odp.end(handle, slot) }
         items += "Close" to { panel.close() }
-        panel.show(Panel.Page("This screen", null, items.map { it.first }, line, if (touchDevice) "Tap a line · tap outside to close" else "◀ ▶ change · OK chooses · Back closes"),
+        // Keys held as it opens (Ctrl and Alt of Ctrl+Alt+Home) come up at the computer: their own ups are the panel's.
+        down.forEach { Odp.key(handle, it, false, 0) }
+        down.clear()
+        // A meeting room: on Stop, so the next press sends the presenter away.
+        val at = line ?: if (room) items.size - 2 else 0
+        panel.show(Panel.Page("This screen", null, items.map { it.first }, at, if (touchDevice) "Tap a line · tap outside to close" else "◀ ▶ change · OK chooses · Back closes"),
             { i -> items[i].second() }, { panel.close() }, over = true) { i, way ->
             if (i == 0) {
                 Odp.setLater(handle, slot, later + way * Timing.STEP)
-                openHere()
+                openHere(0)
             } else if (i == 1 && t.optBoolean("grouped")) items[1].second()
         }
     }
@@ -814,7 +825,7 @@ class MainActivity : Activity(), OdpListener {
             return true
         }
         if (code == KeyEvent.KEYCODE_BACK && showing) {
-            if (!room) openHere() else if (focused != 0) Odp.end(handle, focused)
+            openHere()
             return true
         }
         return super.onKeyLongPress(code, event)
@@ -847,6 +858,7 @@ class MainActivity : Activity(), OdpListener {
         }
         if (!showing) return super.onKeyUp(code, event)
         val usage = Keys.usage(code) ?: return super.onKeyUp(code, event)
+        down -= usage
         Odp.key(handle, usage, false, Keys.modifiers(event))
         return true
     }

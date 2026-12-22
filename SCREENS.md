@@ -33,8 +33,9 @@ While a computer shows, the same panel sits at the top of the screen over the pi
 about the computer the remote controls. It goes with Back, when that computer stops, or by itself after 20 s.
 
 - **Opening it:** hold **Back** (Apple TV: **Menu**; Xbox: **B**), or press Menu or Settings where the remote has one; on
-  a tablet or phone, hold a finger at the middle of the top edge. A press of Back still goes to the computer. In a
-  meeting room a held Back sends the presenter away, as before, so there it is Menu or Settings only.
+  a tablet or phone, hold a finger at the middle of the top edge; on a keyboard, Ctrl+Alt+Home (a Mac's:
+  Control-Option-Home). A press of Back still goes to the computer. Keys held when it opens are let go there.
+- In a meeting room it opens on **Stop showing**, so holding Back and pressing OK sends the presenter away.
 - A hint says so for 5 s when a computer starts to show: "Hold Back for this screen's sound and stop".
 - Title "This screen"; the lines, in this order:
   1. **◀ Sound timing: normal ▶** ("35 ms later", "20 ms earlier"): Left and Right move it 5 ms, held they go on; OK
