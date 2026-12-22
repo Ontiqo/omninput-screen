@@ -59,7 +59,7 @@ PAGES = [
     ]),
     ("tv-5-side-by-side.png", "5. Two computers side by side", [
         "Two computers can show at once. The remote works the one that is framed; hold OK to move the keys and sound",
-        "to the other. In a meeting room, hold Back to end the framed one. When both stop, the resting screen returns.",
+        "to the other. Hold Back for this screen's sound and to stop showing the framed one. When both stop, the resting screen returns.",
     ]),
 ]
 

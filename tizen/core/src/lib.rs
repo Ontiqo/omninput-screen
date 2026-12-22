@@ -22,6 +22,7 @@ pub mod wasm;
 use odp::control::Caps;
 use odp::keys::Identity;
 use odp::link::{b64, unb64};
+use odp::timing::Choice;
 use odp_web::{Out, Web};
 use serde_json::{json, Value};
 
@@ -82,6 +83,8 @@ pub struct Screen {
     id: String,
     fingerprint: String,
     known: Vec<(String, [u8; 32])>,
+    /// What the person here chose for each computer's sound (the app keeps it: the event `timing`).
+    choices: Vec<(String, Choice)>,
     links: Vec<Link>,
     /// The PIN on offer and when it was opened.
     pin: Option<(String, f64)>,
@@ -115,6 +118,7 @@ impl Screen {
             id: identity.fingerprint().replace('-', "").to_lowercase(),
             fingerprint: identity.fingerprint(),
             known: Vec::new(),
+            choices: Vec::new(),
             links: Vec::new(),
             pin: None,
             announce: None,
@@ -195,9 +199,27 @@ impl Screen {
         }
     }
 
+    /// What was chosen for a computer's sound before (kept by the app).
+    pub fn chosen(&mut self, id: &str, choice: Choice) {
+        self.choices.retain(|(i, _)| i != id);
+        self.choices.push((id.into(), choice));
+    }
+
+    /// Says when `slot`'s sound plays: the event `timing`, `{slot, host_id, later_ms, live, grouped, earliest_ms}`.
+    pub fn say_timing(&mut self, slot: u32, now_ms: f64) {
+        self.with(slot, now_ms, |w, _| w.say_timing());
+    }
+
+    /// The person here moves `slot`'s sound (ms, below zero earlier) or takes it in or out of step with other screens;
+    /// the event `timing` says what it became.
+    pub fn set_timing(&mut self, slot: u32, later_ms: i64, live: bool, now_ms: f64) {
+        self.with(slot, now_ms, |w, _| w.set_timing(later_ms, live));
+    }
+
     /// Forgets every computer paired with this screen; their connections close.
     pub fn forget_all(&mut self) {
         self.known.clear();
+        self.choices.clear();
         let conns: Vec<u32> = self.links.iter().map(|l| l.conn).collect();
         for c in conns {
             self.drop_link(c, None);
@@ -305,6 +327,9 @@ impl Screen {
         web.udp_port = udp_port;
         for (id, key) in &self.known {
             web.know(id, *key);
+        }
+        for (id, c) in &self.choices {
+            web.chosen(id, *c);
         }
         web.set_pin(self.pin.as_ref().map(|(p, _)| p.clone()));
         web.connected();
@@ -577,6 +602,14 @@ impl Screen {
                 } else if let Some(slot) = v["slot"].as_u64() {
                     self.end(slot as u32);
                 }
+            }
+            "timing" => {
+                if let Some(id) = v["host_id"].as_str().filter(|i| !i.is_empty()) {
+                    self.chosen(id, Choice { later_ms: v["later_ms"].as_i64().unwrap_or(0), live: v["live"].as_bool().unwrap_or(false) });
+                }
+                let mut ev = v.clone();
+                ev["slot"] = json!(conn);
+                self.event(ev);
             }
             "controllers" => {}
             "problem" => {

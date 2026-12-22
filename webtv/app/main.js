@@ -96,16 +96,23 @@
   })();
 
   // The remote: OK held makes a meeting room's screen (at rest) or moves the keys to the next computer (several
-  // showing); Back held in a meeting room sends the focused presenter away. A short press does what it always does.
+  // showing); Back held while a computer shows brings this screen's panel. A short press does what it always does.
+  // This screen's panel over the focused computer's picture (SCREENS.md): Back held, or Ctrl+Alt+Home on a keyboard.
+  function openHere() {
+    app.letGo();
+    Ui.openHere({ get: () => app.here(), set: (later, inStep) => app.setHere(later, inStep), stop: () => app.endFocused(), say: P.speak }, app.room());
+  }
+
   const LONG_MS = 700;
   let held = null;
+  let swallow = 0; // the panel's last key: its let go is the panel's too
   const isBack = (c) => P.backs.includes(c);
   const usage = (e) => (P.usage && P.usage(e)) || Keys.usage(e);
-  const holdable = (c) => (c === 13 && (!app.showing() || app.tiles() > 1)) || (isBack(c) && app.showing() && app.room());
+  const holdable = (c) => (c === 13 && (!app.showing() || app.tiles() > 1)) || (isBack(c) && app.showing());
   function longPress(c) {
     if (!app.showing()) { if (c === 13) app.setRoom(!app.room()); }
     else if (c === 13) app.focusNext();
-    else if (isBack(c)) app.endFocused();
+    else if (isBack(c)) openHere();
   }
   function act(what, value) {
     if (what === "rename") app.rename(value);
@@ -135,6 +142,13 @@
       return;
     }
     if (held && held.code === e.keyCode) { e.preventDefault(); return; }
+    if (Ui.hereOpen()) {
+      Ui.hereKey(isBack(e.keyCode) ? 10009 : e.keyCode);
+      swallow = e.keyCode;
+      e.preventDefault();
+      return;
+    }
+    if (app.showing() && e.code === "Home" && e.ctrlKey && e.altKey) { openHere(); e.preventDefault(); return; }
     if (holdable(e.keyCode)) {
       const hh = { code: e.keyCode, long: false, timer: 0 };
       hh.timer = setTimeout(() => { hh.long = true; longPress(hh.code); }, LONG_MS);
@@ -168,6 +182,11 @@
       if (u) { app.key(u, true, 0); app.key(u, false, 0); }
       return;
     }
+    if (Ui.hereOpen() || swallow === e.keyCode) {
+      if (swallow === e.keyCode) swallow = 0;
+      e.preventDefault();
+      return;
+    }
     const u = usage(e);
     if (app.showing() && u) { app.key(u, false, Keys.modifiers(e)); e.preventDefault(); }
   });
@@ -175,7 +194,7 @@
   // points at a line and clicks it; while computers show, it goes to the focused one as its mouse (a press on another
   // computer's picture focuses that one first).
   if (P.pointer) {
-    let buttons = 0;
+    let buttons = 0, topHeld = 0, panelClick = false;
     const bit = (b) => (b === 0 ? 1 : b === 2 ? 2 : b === 1 ? 4 : 0);
     // Which picture the pointer is over and where in it (0..65535), allowing for the picture's bars.
     const at = (e) => {
@@ -197,11 +216,17 @@
     };
     addEventListener("mousemove", (e) => {
       Ui.wake();
-      if (app.showing()) send(e);
+      if (Ui.hereOpen()) Ui.herePoint(e);
+      else if (app.showing()) send(e);
       else if (Ui.settingsOpen()) Ui.settingsPoint(e.target);
     });
     addEventListener("mousedown", (e) => {
-      if (!app.showing()) return;
+      panelClick = Ui.hereOpen();
+      if (!app.showing() || panelClick) return;
+      // Held at the middle of the top edge: this screen's panel, as a finger does on a tablet.
+      if (e.button === 0 && e.clientY < innerHeight / 12 && Math.abs(e.clientX - innerWidth / 2) < innerWidth / 4) {
+        topHeld = setTimeout(() => { buttons = 0; send(e); panelClick = false; openHere(); }, LONG_MS);
+      }
       const p = at(e);
       if (p && app.tiles() > 1 && !p.video.classList.contains("focused")) { app.focusTile(p.index); return; }
       buttons |= bit(e.button);
@@ -209,19 +234,22 @@
       e.preventDefault();
     });
     addEventListener("mouseup", (e) => {
+      clearTimeout(topHeld);
       if (!app.showing() || !(buttons & bit(e.button))) return;
       buttons &= ~bit(e.button);
       send(e);
       e.preventDefault();
     });
     addEventListener("wheel", (e) => {
-      if (app.showing()) send(e, e.deltaY < 0 ? 120 : e.deltaY > 0 ? -120 : 0);
+      if (Ui.hereOpen()) Ui.hereKey(e.deltaY < 0 ? 38 : 40);
+      else if (app.showing()) send(e, e.deltaY < 0 ? 120 : e.deltaY > 0 ? -120 : 0);
       else if (Ui.settingsOpen()) Ui.settingsKey(e.deltaY < 0 ? 38 : 40, act);
       e.preventDefault();
     }, { passive: false });
     addEventListener("click", (e) => {
       Ui.wake();
-      if (app.showing()) return;
+      if (Ui.hereOpen()) { if (panelClick) Ui.herePoint(e, true); return; }
+      if (app.showing() || panelClick) return;
       if (asking.isOpen()) { asking.click(e.target); return; }
       if (Ui.settingsOpen()) {
         if (Ui.settingsPoint(e.target)) Ui.settingsKey(13, act);

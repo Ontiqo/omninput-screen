@@ -98,7 +98,7 @@ const UA = "Mozilla/5.0 (Web0S; Linux/SmartTV) AppleWebKit/537.36 (KHTML, like G
   await wait(200);
 
   // A computer shows: the pointer goes to it.
-  const check = spawn(odpCheck, ["--out", pin.replace(" ", ""), "--port", String(odpPort), "--show", "12"]);
+  const check = spawn(odpCheck, ["--out", pin.replace(" ", ""), "--port", String(odpPort), "--show", "60", "--target", "200", "--name", "Laptop"]);
   let out = "";
   check.stdout.on("data", (d) => (out += d));
   check.stderr.on("data", (d) => (out += d));
@@ -114,6 +114,48 @@ const UA = "Mozilla/5.0 (Web0S; Linux/SmartTV) AppleWebKit/537.36 (KHTML, like G
   await wait(100);
   await mouse("mouseWheel", mx, my, { deltaX: 0, deltaY: -120 });
   await wait(1500);
+
+  // This screen's panel over the picture: Back held, then the arrows, OK, the pointer.
+  const hold = async (code, k, ms) => { await send("Input.dispatchKeyEvent", { type: "rawKeyDown", key: k, windowsVirtualKeyCode: code, nativeVirtualKeyCode: code }); await wait(ms); await send("Input.dispatchKeyEvent", { type: "keyUp", key: k, windowsVirtualKeyCode: code, nativeVirtualKeyCode: code }); await wait(150); };
+  const lines = () => evaluate("Array.from(document.querySelectorAll('#over .item')).map((e) => (e.classList.contains('focus') ? '>' : '') + e.textContent.replace(/[^ -~]/g, '').trim()).join(' | ')");
+  const open = () => evaluate("document.getElementById('over').classList.contains('open')");
+  await hold(461, "GoBack", 100);
+  ok(!(await open()), "a press of Back goes to the computer");
+  await hold(461, "GoBack", 1000);
+  ok(await open(), "Back held opens this screen's panel");
+  ok((await lines()) === ">Sound timing: normal | In step with other screens: on | Stop showing Laptop | Close", "its lines: " + (await lines()));
+  const shot = async (name) => { if (process.env.SHOTS) fs.writeFileSync(path.join(process.env.SHOTS, name + ".png"), Buffer.from((await send("Page.captureScreenshot")).data, "base64")); };
+  await shot("panel");
+  for (let i = 0; i < 4; i++) await key(39, "ArrowRight");
+  await key(37, "ArrowLeft");
+  ok(/^>Sound timing: 15 ms later/.test(await lines()), "Right and Left move the sound: " + (await lines()));
+  ok(await evaluate("JSON.parse(localStorage.getItem('screen.known'))[0][2] === 15"), "it is kept with its computer");
+  await key(40, "ArrowDown");
+  await key(13, "Enter");
+  ok(/>In step with other screens: off/.test(await lines()), "OK takes it out of step");
+  const nth = (n) => evaluate(`(() => { const r = document.querySelectorAll("#over .item")[${n}].getBoundingClientRect(); return [r.left, r.width, r.top + r.height / 2]; })()`);
+  const [lx, lw, ly] = await nth(0);
+  await click(lx + lw * 0.9, ly);
+  ok(/^>Sound timing: 20 ms later/.test(await lines()), "a click on the line's right half moves it later: " + (await lines()));
+  await click(lx + lw / 2, 900);
+  ok(!(await open()), "a click outside closes it");
+  // Held at the middle of the top edge.
+  await mouse("mousePressed", 960, 20, { button: "left", buttons: 1, clickCount: 1 });
+  await wait(1000);
+  await mouse("mouseReleased", 960, 20, { button: "left", buttons: 0, clickCount: 1 });
+  await wait(200);
+  ok(await open(), "a press held at the top opens it");
+  await key(13, "Enter");
+  ok(/^>Sound timing: normal/.test(await lines()), "OK puts the sound back");
+  await key(38, "ArrowUp");
+  await key(38, "ArrowUp");
+  await key(13, "Enter");
+  await wait(500);
+  ok(await evaluate("!document.body.classList.contains('showing')"), "Stop showing: the resting screen is back");
+  ok(await evaluate("document.getElementById('pin').textContent === ''"), "and no PIN opened");
+  await wait(500);
+  ok(/sound moved 15 ms/.test(out) && /sound moved 0 ms/.test(out) && /the screen ended it/.test(out), "the computer heard of each: " + (out.match(/^(sound moved|the screen ended).*/gm) || []).join(", "));
+  ok((out.match(/^key 41 true/gm) || []).length === 1 && !/^key (79|80|81|82|40) /m.test(out), "the panel's keys stayed here");
   check.kill();
   await wait(300);
   const inputs = out.split("\n").filter((l) => l.startsWith("input Pointer"));

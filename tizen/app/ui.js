@@ -19,6 +19,9 @@ const Ui = (() => {
     stage.style.transform = "scale(" + k + ")";
     stage.style.left = Math.round((innerWidth - 1280 * k) / 2) + "px";
     stage.style.top = Math.round((innerHeight - 720 * k) / 2) + "px";
+    const over = $("over");
+    over.style.transform = "scale(" + k + ")";
+    over.style.left = Math.round((innerWidth - 1280 * k) / 2) + "px";
   }
 
   function clock() {
@@ -79,8 +82,98 @@ const Ui = (() => {
     $("aboutlines").innerHTML = lines.map(([k, v]) => "<div class=\"line\"><span>" + esc(k) + "</span>" + esc(v) + "</div>").join("");
   }
 
+  // The panel over a picture (SCREENS.md): the same panel at the top of the screen, made here so that every page has it.
+  const STEP = 5;
+  let here = null, hereLine = 0, hereGone = 0, hintGone = 0;
+
+  function makeHere() {
+    const over = document.createElement("div");
+    over.id = "over";
+    over.innerHTML = "<div class=\"hold\"></div><div class=\"panel\"><h2>This screen</h2><div class=\"lines\"></div><div class=\"hint\"></div></div>";
+    document.body.appendChild(over);
+  }
+
+  function hereLines() {
+    const now = here.get();
+    if (!now) return null;
+    const says = now.later > 0 ? now.later + " ms later" : now.later < 0 ? -now.later + " ms earlier" : "normal";
+    const lines = [{ text: "\u25C0\uFE0E  Sound timing: " + says + "  \u25B6\uFE0E", turn: (way) => here.set(now.later + way * STEP, now.inStep), ok: () => here.set(0, now.inStep) }];
+    const step = () => here.set(now.later, !now.inStep);
+    if (now.grouped) lines.push({ text: "In step with other screens: " + (now.inStep ? "on" : "off"), turn: step, ok: step });
+    lines.push({ text: "Stop showing " + now.host, stop: true, ok: () => { const h = here; ui.closeHere(); h.stop(); } });
+    lines.push({ text: "Close", ok: () => ui.closeHere() });
+    return lines;
+  }
+
+  function drawHere() {
+    const lines = here && hereLines();
+    if (!lines) { ui.closeHere(); return; }
+    hereLine = Math.max(0, Math.min(hereLine, lines.length - 1));
+    const box = document.querySelector("#over .lines");
+    box.innerHTML = lines.map((l, i) => "<div class=\"item" + (i === hereLine ? " focus" : "") + "\">" + esc(l.text) + "</div>").join("");
+    clearTimeout(hereGone);
+    hereGone = setTimeout(() => ui.closeHere(), 20000);
+    if (here.say) here.say(lines[hereLine].text.replace(/[\u25C0\u25B6\uFE0E]/g, "").trim());
+  }
+
   const ui = {
+    /**
+     * The panel over the focused computer's picture; `parts`: get() -> { host, later, inStep, grouped } or null,
+     * set(later, inStep), stop(), and say(text) where the TV reads aloud. `onStop`: it opens on Stop (a meeting room).
+     */
+    openHere(parts, onStop) {
+      here = parts;
+      hereLine = 0;
+      const lines = hereLines();
+      if (!lines) { here = null; return; }
+      if (onStop) hereLine = lines.findIndex((l) => l.stop);
+      ui.hint(null);
+      document.querySelector("#over .hint").textContent = "\u25C0\uFE0E \u25B6\uFE0E change · OK chooses · Back closes";
+      $("over").classList.add("open");
+      drawHere();
+    },
+    hereOpen: () => !!here,
+    closeHere() {
+      here = null;
+      clearTimeout(hereGone);
+      $("over").classList.remove("open");
+    },
+    /** A key while it's open (it takes them all). */
+    hereKey(code) {
+      const lines = hereLines();
+      if (!lines || code === 10009 || code === 27 || code === 8) { ui.closeHere(); return; }
+      const l = lines[hereLine];
+      if (code === 38) hereLine = (hereLine + lines.length - 1) % lines.length;
+      else if (code === 40) hereLine = (hereLine + 1) % lines.length;
+      else if ((code === 37 || code === 39) && l.turn) l.turn(code === 37 ? -1 : 1);
+      else if (code === 13) l.ok();
+      else return;
+      if (here) drawHere();
+    },
+    /** The pointer over it: that line takes the focus. `click` too: chosen (a line that turns, by its halves); outside, it closes. */
+    herePoint(e, click) {
+      const el = e.target && e.target.closest ? e.target.closest("#over .item") : null;
+      const i = Array.from(document.querySelectorAll("#over .item")).indexOf(el);
+      if (i < 0) {
+        if (click && !(e.target.closest && e.target.closest("#over .panel"))) ui.closeHere();
+        return;
+      }
+      if (i !== hereLine) { hereLine = i; drawHere(); }
+      if (!click) return;
+      const r = document.querySelectorAll("#over .item")[i].getBoundingClientRect();
+      ui.hereKey(i > 0 ? 13 : e.clientX < r.left + r.width / 2 ? 37 : 39);
+    },
+    /** How to bring the panel, over a picture that just started, for 5 s (null: gone). */
+    hint(text) {
+      const h = document.querySelector("#over .hold");
+      clearTimeout(hintGone);
+      h.textContent = text || "";
+      h.style.display = text ? "block" : "none";
+      if (text) hintGone = setTimeout(() => ui.hint(null), 5000);
+    },
+    started() { ui.hint("Hold Back for this screen's sound and stop"); },
     init() {
+      makeHere();
       fit();
       addEventListener("resize", fit);
       clock();
@@ -101,6 +194,7 @@ const Ui = (() => {
     showing(on) {
       document.body.classList.toggle("showing", on);
       if (on) ui.closeSettings();
+      else { ui.closeHere(); ui.hint(null); }
     },
     /** Someone did something here: bright again. */
     wake() {

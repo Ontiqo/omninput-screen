@@ -97,7 +97,7 @@ pub unsafe extern "C" fn tz_free(ptr: *mut u8, len: usize) {
 }
 
 /// Starts the screen: `name`, `caps` (hello.caps JSON), `secret` (32 bytes kept from before, or len 0), `known`
-/// (JSON `[[id, key base64], ...]`). The first record is the event `{"t": "started_screen", id, fingerprint,
+/// (JSON `[[id, key base64, later_ms, live], ...]`, the last two what the event `timing` said, if it did). The first record is the event `{"t": "started_screen", id, fingerprint,
 /// secret}` (the app keeps the secret).
 #[no_mangle]
 pub extern "C" fn tz_start(name: *const u8, name_len: usize, caps: *const u8, caps_len: usize, secret: *const u8, secret_len: usize, known: *const u8, known_len: usize) {
@@ -109,6 +109,9 @@ pub extern "C" fn tz_start(name: *const u8, name_len: usize, caps: *const u8, ca
             let (Some(id), Some(key)) = (item[0].as_str(), item[1].as_str().and_then(odp::link::unb64)) else { continue };
             if let Ok(key) = <[u8; 32]>::try_from(key.as_slice()) {
                 screen.know(id, key);
+                if let Some(later_ms) = item[2].as_i64() {
+                    screen.chosen(id, odp::timing::Choice { later_ms, live: item[3].as_bool().unwrap_or(false) });
+                }
             }
         }
     }
@@ -209,6 +212,18 @@ pub extern "C" fn tz_focus(slot: u32) {
 #[no_mangle]
 pub extern "C" fn tz_end(slot: u32) {
     with(|s| s.end(slot));
+}
+
+/// Asks for the event `timing` of a computer showing (Screen::say_timing).
+#[no_mangle]
+pub extern "C" fn tz_timing(slot: u32, now_ms: f64) {
+    with(|s| s.say_timing(slot, now_ms));
+}
+
+/// Moves a computer's sound (ms) and says whether it keeps in step with other screens (Screen::set_timing).
+#[no_mangle]
+pub extern "C" fn tz_set_timing(slot: u32, later_ms: i32, live: u32, now_ms: f64) {
+    with(|s| s.set_timing(slot, later_ms as i64, live != 0, now_ms));
 }
 
 /// The remote's pointer, 0..65535 across the focused computer's picture (see Screen::pointer).

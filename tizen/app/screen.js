@@ -9,7 +9,8 @@
 //   net:     start(handlers), send(conn, bytes), sendMedia(conn, bytes), close(conn), sendMdns(ip, port, bytes)
 //            handlers: listening(port, ip), accepted(conn, from, udpPort), control(conn, bytes), media(conn, bytes),
 //                      closed(conn), mdns(bytes, ip, port), problem(text)
-//   ui:      name(text), pin(pin or null), address(text), problem(text or null), showing(on), wake(), room(on)
+//   ui:      name(text), pin(pin or null), address(text), problem(text or null), showing(on), wake(), room(on), and
+//            started(), closeHere() for the panel over a picture (not needed)
 //   player:  one per tile, by index 0..3: start(i, codec, w, h) -> true if it can play, frame(i, bytes, key, showAtMs,
 //            capturedMs) (times on this TV's clock, 0 when not yet known: it shows each at its time), stop(i),
 //            layout([{ index, focused }]) (the tiles in order, side by side); each reports its delay from capture to
@@ -100,6 +101,8 @@
       room: (on) => call(wasm.tz_room, on ? 1 : 0, Date.now()),
       focus: (slot) => call(wasm.tz_focus, slot),
       end: (slot) => call(wasm.tz_end, slot),
+      timing: (slot) => call(wasm.tz_timing, slot, Date.now()),
+      setTiming: (slot, laterMs, live) => call(wasm.tz_set_timing, slot, laterMs, live ? 1 : 0, Date.now()),
       pad: (p) => call(wasm.tz_pad, p.index, p.buttons, p.lt, p.rt, p.lx, p.ly, p.rx, p.ry, Date.now()),
     };
   }
@@ -127,6 +130,9 @@
     // The computers showing, side by side in the order they started: { slot, index (its player), host }.
     let tiles = [];
     let focused = 0;
+    // The focused computer's sound timing, as the core last said it; the keys held at the computer now.
+    let timing = null;
+    const down = new Set();
     // Each tile's delays from capture to picture, reported every 5 s.
     const delays = new Map();
 
@@ -190,11 +196,24 @@
         case "paired": {
           // A meeting room's guest isn't kept: it pairs again next time.
           if (!e.guest) {
+            const before = known().find((x) => x[0] === e.id) || [];
             const k = known().filter((x) => x[0] !== e.id);
-            k.push([e.id, e.key]);
+            k.push([e.id, e.key].concat(before.slice(2)));
             storage.set("screen.known", JSON.stringify(k));
           }
           say(null);
+          break;
+        }
+        case "timing": {
+          timing = e;
+          // Kept with its computer, for its next cast (a meeting room's guest isn't kept).
+          const k = known();
+          const mine = k.find((x) => x[0] === e.host_id);
+          if (mine && ((mine[2] || 0) !== e.later_ms || !!mine[3] !== e.live)) {
+            mine[2] = e.later_ms;
+            mine[3] = e.live;
+            storage.set("screen.known", JSON.stringify(k));
+          }
           break;
         }
         case "forget":
@@ -235,6 +254,7 @@
           }
           focused = e.slot;
           ui.showing(true);
+          if (ui.started) ui.started();
           layout();
           break;
         }
@@ -244,6 +264,7 @@
           tiles = tiles.filter((x) => x !== t);
           delays.delete(t.slot);
           player.stop(t.index);
+          if (t.slot === focused && ui.closeHere) ui.closeHere();
           if (!tiles.length) {
             focused = 0;
             sound.stop();
@@ -310,7 +331,25 @@
         ui.wake();
         core.pairing(true);
       },
-      key: (usage, down, mods) => core.key(usage, down, mods || 0),
+      key(usage, on, mods) {
+        if (on) down.add(usage); else down.delete(usage);
+        core.key(usage, on, mods || 0);
+      },
+      /** The keys held at the computer come up there (the panel over the picture opens: their own ups are its). */
+      letGo() {
+        for (const u of [...down]) app.key(u, false, 0);
+      },
+      /** The focused computer, for the panel over its picture: { host, later, inStep, grouped }, or null. */
+      here() {
+        const t = tiles.find((x) => x.slot === focused);
+        timing = null;
+        if (t) core.timing(t.slot);
+        return t && timing ? { host: t.host, later: timing.later_ms, inStep: !timing.live, grouped: timing.grouped } : null;
+      },
+      /** What was chosen there: its sound this much later (ms), in step with other screens or not. */
+      setHere(later, inStep) {
+        if (focused) core.setTiming(focused, later, !inStep);
+      },
       /** The remote's pointer, 0..65535 across the focused computer's picture (odp::input buttons, wheel in 1/120). */
       pointer: (x, y, buttons, wheel) => core.pointer(x, y, buttons, wheel || 0),
       /** The computer in picture `index` (the player's) gets the remote's keys, the sound and the controllers. */

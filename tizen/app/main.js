@@ -46,16 +46,23 @@
   app.start(ip);
 
   // OK and Back held down (as on the other screen apps): at rest, holding OK makes this a meeting room's screen or
-  // not; with several computers side by side, holding OK moves the remote's keys to the next; in a meeting room,
-  // holding Back sends the focused presenter away. A short press does what it always does.
+  // not; with several computers side by side, holding OK moves the remote's keys to the next; holding Back while a
+  // computer shows brings this screen's panel. A short press does what it always does.
+  // This screen's panel over the focused computer's picture (SCREENS.md): Back held, or Ctrl+Alt+Home on a keyboard.
+  function openHere() {
+    app.letGo();
+    Ui.openHere({ get: () => app.here(), set: (later, inStep) => app.setHere(later, inStep), stop: () => app.endFocused() }, app.room());
+  }
+
   const LONG_MS = 700;
   let held = null; // { code, long, timer }
-  const holdable = (code) => (code === 13 && (!app.showing() || app.tiles() > 1)) || (code === Keys.BACK && app.showing() && app.room());
+  let swallow = 0; // the panel's last key: its let go is the panel's too
+  const holdable = (code) => (code === 13 && (!app.showing() || app.tiles() > 1)) || (code === Keys.BACK && app.showing());
   function longPress(code) {
     if (!app.showing()) {
       if (code === 13) app.setRoom(!app.room());
     } else if (code === 13) app.focusNext();
-    else if (code === Keys.BACK) app.endFocused();
+    else if (code === Keys.BACK) openHere();
   }
 
   addEventListener("keydown", (e) => {
@@ -68,6 +75,17 @@
     if (held && held.code === e.keyCode) {
       e.preventDefault();
       return; // the remote repeats a key held down
+    }
+    if (Ui.hereOpen()) {
+      Ui.hereKey(e.keyCode);
+      swallow = e.keyCode;
+      e.preventDefault();
+      return;
+    }
+    if (app.showing() && e.code === "Home" && e.ctrlKey && e.altKey) {
+      openHere();
+      e.preventDefault();
+      return;
     }
     if (holdable(e.keyCode)) {
       const h = { code: e.keyCode, long: false, timer: 0 };
@@ -112,6 +130,11 @@
         app.key(u, true, 0);
         app.key(u, false, 0);
       }
+      return;
+    }
+    if (Ui.hereOpen() || swallow === e.keyCode) {
+      if (swallow === e.keyCode) swallow = 0;
+      e.preventDefault();
       return;
     }
     const u = Keys.usage(e);

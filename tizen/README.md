@@ -34,9 +34,9 @@ and name, the clock, this screen's name, the two steps with the PIN in the secon
 type, and against burn-in a drift a place a minute and a dim after ten quiet minutes. OK shows a PIN; OK held makes
 this a meeting room's screen (or not); Down opens the settings (rename, meeting room, forget the computers paired
 here); Back leaves the app. While a computer shows, every key goes to it (Back as Escape, play/pause as Space, channel
-up/down as Page Up/Down, numbers as digits); with several side by side, OK held moves the keys to the next; in a
-meeting room, Back held sends the focused presenter away. Game controllers (Bluetooth or USB) go as controllers to a
-computer that takes them (the W3C Gamepad API, polled each frame).
+up/down as Page Up/Down, numbers as digits); with several side by side, OK held moves the keys to the next; Back held
+brings this screen's panel over the picture (its sound's timing, stop). Game controllers (Bluetooth or USB) go as
+controllers to a computer that takes them (the W3C Gamepad API, polled each frame).
 
 The pictures (`app/icon.png`, 512 x 423 for Smart Hub, and `app/omninput-tile.png`) come from
 `tools/make-tizen-assets.py`, from the same artwork as the other apps.
