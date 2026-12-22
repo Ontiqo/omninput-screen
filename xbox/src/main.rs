@@ -13,6 +13,7 @@
 mod audio;
 mod input;
 mod pad;
+mod playout;
 mod text;
 mod video;
 
@@ -402,6 +403,9 @@ impl App {
     /// Puts `slot`'s picture on screen, from its next key frame; a codec this console can't decode ends that computer's
     /// link (it hears the cast stopped) and the resting screen says why.
     fn show(&mut self, slot: u32, codec: &str) {
+        if let Some(s) = self.sound.as_mut() {
+            s.stop();
+        }
         self.video.stop();
         match self.video.start(codec) {
             Ok(()) => {
@@ -482,9 +486,9 @@ impl App {
                     Ok(true) => {}
                     _ => self.receiver.decoder_failed(slot),
                 },
-                Event::Audio { slot, data, .. } if Some(slot) == self.showing => {
+                Event::Audio { slot, data, play_at_us } if Some(slot) == self.showing => {
                     if let Some(s) = self.sound.as_mut() {
-                        s.play(data);
+                        s.play(data, play_at_us);
                     }
                 }
                 Event::Stopped { slot, .. } => {
