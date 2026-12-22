@@ -31,10 +31,11 @@ final class PanelTests: XCTestCase {
         picture("1-hint")
         #if os(tvOS)
         let remote = XCUIRemote.shared
+        remote.press(.playPause)
         remote.press(.menu)
-        XCTAssertFalse(open, "a press of Menu goes to the computer")
-        remote.press(.menu, forDuration: 1.3)
-        XCTAssert(open, "Menu held opens the panel")
+        XCTAssertFalse(open, "Play/Pause and Menu pressed go to the computer")
+        remote.press(.playPause, forDuration: 1.3)
+        XCTAssert(open, "Play/Pause held opens the panel")
         XCTAssert(says("Sound timing: normal"))
         picture("2-panel")
         for _ in 0..<3 { remote.press(.right) }
@@ -50,7 +51,7 @@ final class PanelTests: XCTestCase {
         remote.press(.menu)
         XCTAssertFalse(open, "Menu closes it")
         XCTAssert(tile.exists, "and stays in the app")
-        remote.press(.menu, forDuration: 1.3)
+        remote.press(.playPause, forDuration: 1.3)
         XCTAssert(open)
         remote.press(.up)
         remote.press(.up)
@@ -78,8 +79,11 @@ final class PanelTests: XCTestCase {
         picture("4-stop")
         app.staticTexts["Stop showing Laptop"].tap()
         #endif
-        XCTAssert(says("No Omninput yet?", 5), "the resting screen is back")
-        XCTAssertFalse(says("Type this PIN", 2), "stopping opened no PIN")
+        // The resting screen is one element, its words together.
+        let rest = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "No Omninput yet?")).firstMatch
+        XCTAssert(rest.waitForExistence(timeout: 5), "the resting screen is back")
+        sleep(2)
+        XCTAssertFalse(rest.label.contains("Type this PIN"), "stopping opened no PIN")
         picture("5-stopped")
     }
 }

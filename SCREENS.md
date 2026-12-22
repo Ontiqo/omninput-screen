@@ -32,9 +32,11 @@ Laid out for 1280 x 720 and scaled to the screen (taller screens keep the layout
 While a computer shows, the same panel sits at the top of the screen over the picture, which it leaves as it is. It is
 about the computer the remote controls. It goes with Back, when that computer stops, or by itself after 20 s.
 
-- **Opening it:** hold **Back** (Apple TV: **Menu**; Xbox: **B**), or press Menu or Settings where the remote has one; on
-  a tablet or phone, hold a finger at the middle of the top edge; on a keyboard, Ctrl+Alt+Home (a Mac's:
-  Control-Option-Home). A press of Back still goes to the computer. Keys held when it opens are let go there.
+- **Opening it:** hold **Back**, or press Menu or Settings where the remote has one. On an Apple TV hold **Play/Pause**
+  (tvOS itself takes a held Menu to the Home Screen); on an Xbox controller hold **View and Menu** together (B is held in
+  games, and goes straight to the computer). On a tablet or phone, hold a finger at the middle of the top edge, or a
+  mouse's button there; on a keyboard, Ctrl+Alt+Home (a Mac's: Control-Option-Home). A press of Back still goes to the
+  computer. Keys held when it opens are let go there, and the press that closes it is not the computer's.
 - In a meeting room it opens on **Stop showing**, so holding Back and pressing OK sends the presenter away.
 - A hint says so for 5 s when a computer starts to show: "Hold Back for this screen's sound and stop".
 - Title "This screen"; the lines, in this order:

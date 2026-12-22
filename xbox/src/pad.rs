@@ -136,6 +136,17 @@ pub fn states() -> Vec<odp::input::Pad> {
         .collect()
 }
 
+/// Whether View and Menu are held together on any controller.
+pub fn both() -> bool {
+    let b = odp::input::pad::VIEW | odp::input::pad::MENU;
+    states().iter().any(|p| p.buttons & b == b)
+}
+
+/// Whether no controller has a button down.
+pub fn at_rest() -> bool {
+    states().iter().all(|p| p.buttons == 0)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

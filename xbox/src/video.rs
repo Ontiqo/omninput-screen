@@ -45,10 +45,60 @@ pub struct Video {
     pub picture: (f32, f32, f32, f32),
     decoder: Option<Decoder>,
     processor: Option<(ID3D11VideoProcessorEnumerator, ID3D11VideoProcessor, (u32, u32))>,
+    /// What goes over the picture, and the picture on screen (to draw again when that changes).
+    pub over: Option<Over>,
+    last: Option<(ID3D11Texture2D, u32)>,
     /// Checks (--save): the next resting screen and the next picture shown, written as BMP files.
     pub save_rest: Option<std::path::PathBuf>,
     pub save_show: Option<std::path::PathBuf>,
 }
+
+/// What goes over a computer's picture: this screen's panel with the line chosen, or how to open it.
+pub enum Over {
+    Panel(crate::Panel, usize),
+    Hint(String),
+}
+
+/// Where the panel's parts are, in the 1280 x 720 layout: its left, top, width and height, its first line's top, the
+/// lines' size of text, height and step, and the sentence's height.
+struct Place {
+    x: f32,
+    y: f32,
+    w: f32,
+    h: f32,
+    at: f32,
+    size: f32,
+    row: f32,
+    step: f32,
+    text_h: f32,
+}
+
+const PAD: f32 = 28.0;
+
+/// The panel in the middle (over the resting screen), or at the top (over a picture).
+fn place(p: &crate::Panel, top: bool) -> Place {
+    let (size, step) = if p.lines.len() > 7 { (19.0, 42.0) } else { (24.0, 60.0) };
+    let text_lines = p.text.as_ref().map_or(0.0, |t| (t.chars().count() as f32 / 46.0).ceil());
+    let text_h = if text_lines > 0.0 { text_lines * 27.0 + 10.0 } else { 0.0 };
+    let h = PAD + 36.0 + 18.0 + text_h + p.lines.len() as f32 * step - 8.0 + 14.0 + 24.0 + PAD;
+    // At the top, clear of the edge a TV may cut off.
+    let y = if top { 40.0 } else { ((720.0 - h) / 2.0).max(16.0) };
+    Place { x: 360.0, y, w: 560.0, h, at: y + PAD + 36.0 + 18.0 + text_h, size, row: step - 8.0, step, text_h }
+}
+
+const INK: u32 = 0xE9F1F5;
+const MUTED: u32 = 0xA3B3BD;
+const GREEN: u32 = 0x2EE0A4;
+
+fn colour(rgb: u32) -> D2D1_COLOR_F {
+    rgba(rgb, 1.0)
+}
+
+fn rgba(rgb: u32, a: f32) -> D2D1_COLOR_F {
+    D2D1_COLOR_F { r: ((rgb >> 16) & 255) as f32 / 255.0, g: ((rgb >> 8) & 255) as f32 / 255.0, b: (rgb & 255) as f32 / 255.0, a }
+}
+
+const STRAIGHT: windows_numerics::Matrix3x2 = windows_numerics::Matrix3x2 { M11: 1.0, M12: 0.0, M21: 0.0, M22: 1.0, M31: 0.0, M32: 0.0 };
 
 /// What the resting screen says.
 pub struct Resting<'a> {
@@ -126,7 +176,7 @@ impl Video {
             let write: IDWriteFactory = DWriteCreateFactory(DWRITE_FACTORY_TYPE_SHARED).map_err(e("DirectWrite"))?;
             let (family, fonts) = font_family(&write);
             crate::log(&format!("fonts: {fonts}; text in {}", String::from_utf16_lossy(&family[..family.len().saturating_sub(1)])));
-            Ok(Video { save_rest: None, save_show: None, _device: device, _context: context, video, swap, manager, d2d, write, family, size: (sd.Width, sd.Height), picture: (0.0, 0.0, 1.0, 1.0), decoder: None, processor: None })
+            Ok(Video { over: None, last: None, save_rest: None, save_show: None, _device: device, _context: context, video, swap, manager, d2d, write, family, size: (sd.Width, sd.Height), picture: (0.0, 0.0, 1.0, 1.0), decoder: None, processor: None })
         }
     }
 
@@ -136,7 +186,16 @@ impl Video {
         Ok(())
     }
 
+    /// The picture on screen once more (what goes over it changed).
+    pub fn again(&mut self) -> R<()> {
+        match self.last.clone() {
+            Some((texture, index)) => self.show(&texture, index),
+            None => Ok(()),
+        }
+    }
+
     pub fn stop(&mut self) {
+        self.last = None;
         self.decoder = None;
     }
 
@@ -146,6 +205,7 @@ impl Video {
         let pictures = dec.decode(au)?;
         for (texture, index) in pictures {
             self.show(&texture, index)?;
+            self.last = Some((texture, index));
         }
         Ok(true)
     }
@@ -202,6 +262,9 @@ impl Video {
             let stream = D3D11_VIDEO_PROCESSOR_STREAM { Enable: true.into(), pInputSurface: std::mem::ManuallyDrop::new(input), ..Default::default() };
             let r = video_context.VideoProcessorBlt(vp, output.as_ref().ok_or("no output view")?, 0, &[stream]);
             r.map_err(e("video processor"))?;
+            if self.over.is_some() {
+                self.draw_over(&back)?;
+            }
             if let Some(path) = self.save_show.take() {
                 self.save(&back, &path)?;
             }
@@ -210,24 +273,145 @@ impl Video {
         }
     }
 
+    /// Direct2D draws on the back buffer.
+    fn draw_on(&self, back: &IDXGISurface) -> R<()> {
+        let props = D2D1_BITMAP_PROPERTIES1 {
+            pixelFormat: D2D1_PIXEL_FORMAT { format: DXGI_FORMAT_B8G8R8A8_UNORM, alphaMode: D2D1_ALPHA_MODE_IGNORE },
+            dpiX: 96.0,
+            dpiY: 96.0,
+            bitmapOptions: D2D1_BITMAP_OPTIONS_TARGET | D2D1_BITMAP_OPTIONS_CANNOT_DRAW,
+            colorContext: std::mem::ManuallyDrop::new(None),
+        };
+        unsafe {
+            let bitmap = self.d2d.CreateBitmapFromDxgiSurface(back, Some(&props)).map_err(e("Direct2D target"))?;
+            self.d2d.SetTarget(&bitmap);
+        }
+        Ok(())
+    }
+
+    /// How many pixels a unit of the 1280 x 720 layout is.
+    fn unit(&self) -> f32 {
+        self.size.0 as f32 / 1280.0
+    }
+
+    fn format(&self, size: f32, bold: bool) -> R<IDWriteTextFormat> {
+        let locale: Vec<u16> = "en-us".encode_utf16().chain([0]).collect();
+        unsafe {
+            self.write
+                .CreateTextFormat(PCWSTR(self.family.as_ptr()), None, if bold { DWRITE_FONT_WEIGHT_BOLD } else { DWRITE_FONT_WEIGHT_NORMAL }, DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH_NORMAL, size * self.unit(), PCWSTR(locale.as_ptr()))
+                .map_err(e("font"))
+        }
+    }
+
+    /// Text at its place in the layout, wrapped within `width` (0: to the right margin).
+    #[allow(clippy::too_many_arguments)]
+    fn words(&self, s: &str, x: f32, y: f32, size: f32, bold: bool, rgb: u32, width: f32, right_aligned: bool) -> R<()> {
+        let k = self.unit();
+        let format = self.format(size, bold)?;
+        let words: Vec<u16> = s.encode_utf16().collect();
+        let right = if width > 0.0 { (x + width) * k } else { self.size.0 as f32 - 72.0 * k };
+        let rect = D2D_RECT_F { left: x * k, top: y * k, right, bottom: self.size.1 as f32 };
+        unsafe {
+            if right_aligned {
+                let _ = format.SetTextAlignment(DWRITE_TEXT_ALIGNMENT_TRAILING);
+            }
+            let brush = self.d2d.CreateSolidColorBrush(&colour(rgb), None).map_err(e("brush"))?;
+            self.d2d.DrawText(&words, &format, &rect, &brush, D2D1_DRAW_TEXT_OPTIONS_NONE, DWRITE_MEASURING_MODE_NATURAL);
+        }
+        Ok(())
+    }
+
+    /// A rounded shape in the layout, filled and with its edge drawn.
+    fn rounded(&self, x: f32, y: f32, w: f32, h: f32, radius: f32, fill: D2D1_COLOR_F, edge: D2D1_COLOR_F, thick: f32) -> R<()> {
+        let k = self.unit();
+        let shape = D2D1_ROUNDED_RECT { rect: D2D_RECT_F { left: x * k, top: y * k, right: (x + w) * k, bottom: (y + h) * k }, radiusX: radius * k, radiusY: radius * k };
+        unsafe {
+            let fill = self.d2d.CreateSolidColorBrush(&fill, None).map_err(e("brush"))?;
+            let edge = self.d2d.CreateSolidColorBrush(&edge, None).map_err(e("brush"))?;
+            self.d2d.FillRoundedRectangle(&shape, &fill);
+            self.d2d.DrawRoundedRectangle(&shape, &edge, thick * k.max(1.0), None);
+        }
+        Ok(())
+    }
+
+    /// The panel (omninput-screen SCREENS.md): 560 wide, its title, a sentence, the lines (the chosen one outlined in
+    /// green) and the hint.
+    fn draw_panel(&self, p: &crate::Panel, chosen: usize, top: bool) -> R<()> {
+        let b = place(p, top);
+        self.rounded(b.x, b.y, b.w, b.h, 18.0, colour(0x121C25), colour(0x22303B), 1.0)?;
+        let inner = b.w - 2.0 * PAD;
+        let title_size = (inner / (p.title.chars().count().max(1) as f32 * 0.6)).clamp(20.0, 30.0);
+        self.words(&p.title, b.x + PAD, b.y + PAD + (30.0 - title_size) * 0.6, title_size, true, INK, inner, false)?;
+        if let Some(t) = &p.text {
+            self.words(t, b.x + PAD + 18.0, b.at - b.text_h, 20.0, false, MUTED, inner - 18.0, false)?;
+        }
+        for (i, line) in p.lines.iter().enumerate() {
+            let y = b.at + i as f32 * b.step;
+            if i == chosen {
+                self.rounded(b.x + PAD, y, inner, b.row, 12.0, rgba(GREEN, 0.12), colour(GREEN), 2.0)?;
+            }
+            self.words(line, b.x + PAD + 18.0, y + (b.row - b.size * 1.33) / 2.0, b.size, false, INK, inner - 36.0, false)?;
+        }
+        self.words(&p.hint, b.x + PAD, b.at + p.lines.len() as f32 * b.step - 8.0 + 14.0, 18.0, false, MUTED, inner, false)
+    }
+
+    /// The line of the panel over the picture at a point of the window (0..1), and whether in its right half. A gap
+    /// between two lines is the nearer one's; the rest of the panel is its first or last line's. None: outside it.
+    pub fn over_line(&self, x: f32, y: f32) -> Option<(usize, bool)> {
+        let Some(Over::Panel(p, _)) = &self.over else { return None };
+        let b = place(p, true);
+        let (x, y) = (x * 1280.0, y * self.size.1 as f32 / self.unit());
+        if !(b.x..b.x + b.w).contains(&x) || !(b.y..b.y + b.h).contains(&y) {
+            return None;
+        }
+        let i = ((y - b.at + (b.step - b.row) / 2.0) / b.step).floor();
+        // The title and the hint do nothing.
+        let i = if (0.0..p.lines.len() as f32).contains(&i) { i as usize } else { usize::MAX };
+        Some((i, x > b.x + b.w / 2.0))
+    }
+
+    /// What goes over the picture, on the back buffer before it is presented.
+    fn draw_over(&self, back: &ID3D11Texture2D) -> R<()> {
+        let surface: IDXGISurface = back.cast().map_err(e("back buffer"))?;
+        self.draw_on(&surface)?;
+        unsafe {
+            self.d2d.BeginDraw();
+            self.d2d.SetTransform(&STRAIGHT);
+        }
+        let drawn = match &self.over {
+            Some(Over::Panel(p, chosen)) => self.draw_panel(p, *chosen, true),
+            Some(Over::Hint(t)) => self.draw_hint(t),
+            None => Ok(()),
+        };
+        unsafe {
+            self.d2d.EndDraw(None, None).map_err(e("draw"))?;
+            self.d2d.SetTarget(None);
+        }
+        drawn
+    }
+
+    /// A short line at the middle of the top.
+    fn draw_hint(&self, t: &str) -> R<()> {
+        let k = self.unit();
+        let words: Vec<u16> = t.encode_utf16().collect();
+        let mut m = DWRITE_TEXT_METRICS::default();
+        unsafe {
+            let layout = self.write.CreateTextLayout(&words, &self.format(20.0, false)?, 1200.0 * k, 100.0 * k).map_err(e("text"))?;
+            layout.GetMetrics(&mut m).map_err(e("text"))?;
+        }
+        let w = m.width / k + 40.0;
+        self.rounded((1280.0 - w) / 2.0, 40.0, w, 44.0, 12.0, rgba(0x121C25, 0.87), rgba(0x22303B, 0.87), 1.0)?;
+        self.words(t, (1280.0 - w) / 2.0 + 20.0, 40.0 + (44.0 - 26.6) / 2.0, 20.0, false, INK, w, false)
+    }
+
     /// The resting screen: Omninput, this screen's name large, how to connect, and the PIN when one is open.
     pub fn rest(&mut self, r: &Resting) -> R<()> {
         unsafe {
             self.processor = None;
             let back: IDXGISurface = self.swap.GetBuffer(0).map_err(e("back buffer"))?;
-            let props = D2D1_BITMAP_PROPERTIES1 {
-                pixelFormat: D2D1_PIXEL_FORMAT { format: DXGI_FORMAT_B8G8R8A8_UNORM, alphaMode: D2D1_ALPHA_MODE_IGNORE },
-                dpiX: 96.0,
-                dpiY: 96.0,
-                bitmapOptions: D2D1_BITMAP_OPTIONS_TARGET | D2D1_BITMAP_OPTIONS_CANNOT_DRAW,
-                colorContext: std::mem::ManuallyDrop::new(None),
-            };
-            let bitmap = self.d2d.CreateBitmapFromDxgiSurface(&back, Some(&props)).map_err(e("Direct2D target"))?;
-            self.d2d.SetTarget(&bitmap);
+            self.draw_on(&back)?;
             let (w, h) = (self.size.0 as f32, self.size.1 as f32);
             let k = w / 1280.0;
-            let colour = |rgb: u32| D2D1_COLOR_F { r: ((rgb >> 16) & 255) as f32 / 255.0, g: ((rgb >> 8) & 255) as f32 / 255.0, b: (rgb & 255) as f32 / 255.0, a: 1.0 };
-            let rgba = |rgb: u32, a: f32| D2D1_COLOR_F { a, ..colour(rgb) };
             self.d2d.BeginDraw();
             // As the TV apps draw it (Android's Resting.kt): night, a green glow top left and a blue one bottom right.
             self.d2d.Clear(Some(&colour(0x0A1016)));
@@ -247,22 +431,7 @@ impl Video {
             // Everything over the background drifts a little (against burn-in).
             self.d2d.SetTransform(&windows_numerics::Matrix3x2 { M11: 1.0, M12: 0.0, M21: 0.0, M22: 1.0, M31: r.shift.0 * k, M32: r.shift.1 * k });
             // Each piece of text at its place in the 1280 x 720 layout, wrapped within `width` (0: to the right margin).
-            let text = |s: &str, x: f32, y: f32, size: f32, bold: bool, rgb: u32, width: f32, right_aligned: bool| -> R<()> {
-                let locale: Vec<u16> = "en-us".encode_utf16().chain([0]).collect();
-                let format = self
-                    .write
-                    .CreateTextFormat(PCWSTR(self.family.as_ptr()), None, if bold { DWRITE_FONT_WEIGHT_BOLD } else { DWRITE_FONT_WEIGHT_NORMAL }, DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH_NORMAL, size * k, PCWSTR(locale.as_ptr()))
-                    .map_err(e("font"))?;
-                if right_aligned {
-                    let _ = format.SetTextAlignment(DWRITE_TEXT_ALIGNMENT_TRAILING);
-                }
-                let brush = self.d2d.CreateSolidColorBrush(&colour(rgb), None).map_err(e("brush"))?;
-                let words: Vec<u16> = s.encode_utf16().collect();
-                let right = if width > 0.0 { (x + width) * k } else { w - 72.0 * k };
-                let rect = D2D_RECT_F { left: x * k, top: y * k, right, bottom: h };
-                self.d2d.DrawText(&words, &format, &rect, &brush, D2D1_DRAW_TEXT_OPTIONS_NONE, DWRITE_MEASURING_MODE_NATURAL);
-                Ok(())
-            };
+            let text = |s: &str, x: f32, y: f32, size: f32, bold: bool, rgb: u32, width: f32, right_aligned: bool| self.words(s, x, y, size, bold, rgb, width, right_aligned);
             // A card: rounded, nearly opaque, a fine edge.
             let card = |x: f32, y: f32, cw: f32, ch: f32| -> R<()> {
                 let shape = D2D1_ROUNDED_RECT { rect: D2D_RECT_F { left: x * k, top: y * k, right: (x + cw) * k, bottom: (y + ch) * k }, radiusX: 18.0 * k, radiusY: 18.0 * k };
@@ -272,7 +441,7 @@ impl Video {
                 self.d2d.DrawRoundedRectangle(&shape, &edge, k.max(1.0), None);
                 Ok(())
             };
-            let (ink, muted, green, link) = (0xE9F1F5, 0xA3B3BD, 0x2EE0A4, 0x6CC9EA);
+            let (ink, muted, green, link) = (INK, MUTED, GREEN, 0x6CC9EA);
             // Omninput's icon (tools/make-icons.py: the teal-to-blue tile with the white screen), 40 by 40.
             {
                 const TILE: &[u8] = include_bytes!("omninput-tile.bgra");
@@ -324,43 +493,12 @@ impl Video {
             // The settings panel (omninput-screen SCREENS.md): the resting screen darkened, a 560-wide panel centred on
             // it with its title, a sentence, the lines (the chosen one outlined in green) and the hint.
             if let Some((p, chosen)) = r.menu {
-                self.d2d.SetTransform(&windows_numerics::Matrix3x2 { M11: 1.0, M12: 0.0, M21: 0.0, M22: 1.0, M31: 0.0, M32: 0.0 });
+                self.d2d.SetTransform(&STRAIGHT);
                 let shade = self.d2d.CreateSolidColorBrush(&rgba(0x000000, 0.6), None).map_err(e("brush"))?;
                 self.d2d.FillRectangle(&D2D_RECT_F { left: 0.0, top: 0.0, right: w, bottom: h }, &shade);
-                let (x, pw, pad) = (360.0, 560.0, 28.0);
-                let (size, step) = if p.lines.len() > 7 { (19.0, 42.0) } else { (24.0, 60.0) };
-                let text_lines = p.text.as_ref().map_or(0.0, |t| (t.chars().count() as f32 / 46.0).ceil());
-                let text_h = if text_lines > 0.0 { text_lines * 27.0 + 10.0 } else { 0.0 };
-                let ph = pad + 36.0 + 18.0 + text_h + p.lines.len() as f32 * step - 8.0 + 14.0 + 24.0 + pad;
-                let y = ((720.0 - ph) / 2.0).max(16.0);
-                let shape = D2D1_ROUNDED_RECT { rect: D2D_RECT_F { left: x * k, top: y * k, right: (x + pw) * k, bottom: (y + ph) * k }, radiusX: 18.0 * k, radiusY: 18.0 * k };
-                let fill = self.d2d.CreateSolidColorBrush(&colour(0x121C25), None).map_err(e("brush"))?;
-                let edge = self.d2d.CreateSolidColorBrush(&colour(0x22303B), None).map_err(e("brush"))?;
-                self.d2d.FillRoundedRectangle(&shape, &fill);
-                self.d2d.DrawRoundedRectangle(&shape, &edge, k.max(1.0), None);
-                let title_size = ((pw - 2.0 * pad) / (p.title.chars().count().max(1) as f32 * 0.6)).clamp(20.0, 30.0);
-                text(&p.title, x + pad, y + pad + (30.0 - title_size) * 0.6, title_size, true, ink, pw - 2.0 * pad, false)?;
-                let mut at = y + pad + 36.0 + 18.0;
-                if let Some(t) = &p.text {
-                    text(t, x + pad + 18.0, at, 20.0, false, muted, pw - 2.0 * pad - 18.0, false)?;
-                    at += text_h;
-                }
-                let row = step - 8.0;
-                for (i, line) in p.lines.iter().enumerate() {
-                    let top = at + i as f32 * step;
-                    if i == chosen {
-                        let pick = D2D1_ROUNDED_RECT { rect: D2D_RECT_F { left: (x + pad) * k, top: top * k, right: (x + pw - pad) * k, bottom: (top + row) * k }, radiusX: 12.0 * k, radiusY: 12.0 * k };
-                        let tint = self.d2d.CreateSolidColorBrush(&rgba(green, 0.12), None).map_err(e("brush"))?;
-                        let ring = self.d2d.CreateSolidColorBrush(&colour(green), None).map_err(e("brush"))?;
-                        self.d2d.FillRoundedRectangle(&pick, &tint);
-                        self.d2d.DrawRoundedRectangle(&pick, &ring, 2.0 * k.max(1.0), None);
-                    }
-                    text(line, x + pad + 18.0, top + (row - size * 1.33) / 2.0, size, false, ink, pw - 2.0 * pad - 36.0, false)?;
-                }
-                at += p.lines.len() as f32 * step - 8.0 + 14.0;
-                text(&p.hint, x + pad, at, 18.0, false, muted, pw - 2.0 * pad, false)?;
+                self.draw_panel(p, chosen, false)?;
             }
-            self.d2d.SetTransform(&windows_numerics::Matrix3x2 { M11: 1.0, M12: 0.0, M21: 0.0, M22: 1.0, M31: 0.0, M32: 0.0 });
+            self.d2d.SetTransform(&STRAIGHT);
             // After a quiet spell: dimmed, still readable (a button brings it back).
             if r.dim {
                 let shade = self.d2d.CreateSolidColorBrush(&rgba(0x000000, 0.55), None).map_err(e("brush"))?;

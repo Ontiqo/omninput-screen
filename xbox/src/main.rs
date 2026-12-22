@@ -11,6 +11,7 @@
 #![windows_subsystem = "windows"]
 
 mod audio;
+mod here;
 mod input;
 mod pad;
 mod playout;
@@ -78,9 +79,11 @@ struct App {
     problem: Option<(String, Instant)>,
     /// The computer showing now (its slot), and whether the decoder needs a key frame.
     showing: Option<u32>,
-    /// Every computer showing here (slot, codec), in the order they started: when the one on screen stops, the one
+    /// This screen's panel over the picture (here.rs).
+    here: here::Here,
+    /// Every computer showing here (slot, codec, its name), in the order they started: when the one on screen stops, the one
     /// before it shows again.
-    started: Vec<(u32, String)>,
+    started: Vec<(u32, String, String)>,
     drawn_rest: Option<Instant>,
     /// When someone last did something here (a button, a cast ending): the resting screen dims after a quiet spell.
     active: Instant,
@@ -217,7 +220,8 @@ impl App {
         // --local (checks): loopback only, so not announced either (announcing listens on the network).
         let local = std::env::args().any(|a| a == "--local");
         let announced = if local { None } else { announce(&name, receiver.port(), &receiver.fingerprint()).map_err(|e| eprintln!("announce: {e}")).ok() };
-        let sound = audio::Sound::new().map_err(|e| eprintln!("{e}")).ok();
+        // Checks (--save) run on someone's PC: silent.
+        let sound = if arg("--save").is_some() { None } else { audio::Sound::new().map_err(|e| eprintln!("{e}")).ok() };
         // A meeting room's screen, as it was left (its own switch, in the settings).
         if std::fs::read_to_string(data_dir().join("room")).is_ok_and(|s| s.trim() == "on") {
             receiver.set_room(true);
@@ -230,7 +234,7 @@ impl App {
         if std::env::args().any(|a| a == "--pair") {
             receiver.pairing(true);
         }
-        Ok(App { receiver, events, video, sound, pad: pad::Pad::default(), input: Default::default(), modifiers: 0, menu: std::env::args().any(|a| a == "--menu").then_some(0), page: Page::Main, naming: None, naming_shown: String::new(), keep_name: None, name, pin: None, address, problem: None, showing: None, started: Vec::new(), drawn_rest: None, active: Instant::now(), opened: None, _announced: announced })
+        Ok(App { receiver, events, video, sound, pad: pad::Pad::default(), input: Default::default(), modifiers: 0, menu: std::env::args().any(|a| a == "--menu").then_some(0), page: Page::Main, naming: None, naming_shown: String::new(), keep_name: None, name, pin: None, address, problem: None, showing: None, here: Default::default(), started: Vec::new(), drawn_rest: None, active: Instant::now(), opened: None, _announced: announced })
     }
 
     /// The settings panel's page (omninput-screen SCREENS.md, "The settings panel"): title, a sentence, lines and hint.
@@ -416,7 +420,7 @@ impl App {
             Err(err) => {
                 log(&format!("can't decode {codec}: {err}"));
                 self.showing = None;
-                self.started.retain(|(s, _)| *s != slot);
+                self.started.retain(|s| s.0 != slot);
                 self.receiver.end(slot);
                 self.problem = Some((format!("This console can't show this computer's picture ({codec})."), Instant::now()));
                 self.drawn_rest = None;
@@ -473,14 +477,18 @@ impl App {
                     self.problem = None;
                     self.drawn_rest = None;
                 }
-                Event::Started { slot, codec, .. } => {
+                Event::Started { slot, codec, host, .. } => {
                     self.problem = None;
                     // The settings close: the picture has the screen and the controller.
                     self.menu = None;
-                    self.started.retain(|(s, _)| *s != slot);
-                    self.started.push((slot, codec.clone()));
+                    self.started.retain(|s| s.0 != slot);
+                    self.started.push((slot, codec.clone(), host));
                     // The newest computer shows (several at once: the last to start; the TV apps split the screen).
+                    self.here_gone();
                     self.show(slot, &codec);
+                    if self.showing.is_some() {
+                        self.here_started();
+                    }
                 }
                 Event::Frame { slot, data, .. } if Some(slot) == self.showing => match self.video.frame(&data) {
                     Ok(true) => {}
@@ -492,14 +500,15 @@ impl App {
                     }
                 }
                 Event::Stopped { slot, .. } => {
-                    self.started.retain(|(s, _)| *s != slot);
+                    self.started.retain(|s| s.0 != slot);
                     if Some(slot) == self.showing {
                         self.active = Instant::now();
+                        self.here_gone();
                         self.showing = None;
                         self.video.stop();
                         self.drawn_rest = None;
                         // Another computer still showing here comes back on screen (it never stopped sending).
-                        if let Some((s, codec)) = self.started.last().cloned() {
+                        if let Some((s, codec, _)) = self.started.last().cloned() {
                             self.show(s, &codec);
                         }
                     }
@@ -513,9 +522,7 @@ impl App {
         // Showing a computer that takes game controllers: they go as controllers (each change, repeated by the library).
         let as_controllers = self.showing.is_some() && self.receiver.controllers_taken();
         if as_controllers {
-            for p in pad::states() {
-                self.receiver.pad(p);
-            }
+            self.here_pads();
         }
         for (usage, down) in self.pad.changes() {
             // A button wakes a dimmed resting screen.
@@ -523,11 +530,8 @@ impl App {
                 self.drawn_rest = None;
             }
             self.active = Instant::now();
-            if as_controllers {
-                continue;
-            }
             if self.showing.is_some() {
-                self.receiver.key(usage, down, 0);
+                self.here_button(usage, down, as_controllers);
             } else if down {
                 self.at_rest(usage);
             }
@@ -540,25 +544,26 @@ impl App {
             }
             self.active = Instant::now();
             match i {
-                input::Input::Key { usage, down } => {
+                input::Input::Key { usage, down, remote } => {
                     let bit = input::modifier(usage);
                     self.modifiers = if down { self.modifiers | bit } else { self.modifiers & !bit };
                     if self.showing.is_some() {
-                        self.receiver.key(usage, down, self.modifiers);
+                        self.here_typed(usage, down, remote);
                     } else if down {
                         self.at_rest(usage);
                     }
                 }
                 input::Input::Pointer { x, y, buttons, wheel } => {
                     if self.showing.is_some() {
-                        if let Some((px, py)) = input::on_picture(x, y, self.video.picture) {
-                            self.receiver.pointer(px, py, buttons, wheel);
-                        }
+                        self.here_mouse(x, y, buttons, wheel);
                     } else if buttons & odp::input::buttons::LEFT != 0 && self.menu.is_none() {
                         self.receiver.pairing(true);
                     }
                 }
             }
+        }
+        if self.showing.is_some() {
+            self.here_turned();
         }
         // Nothing paired yet (first use): a PIN shows by itself, a new one when it runs out (no need to press A first).
         if self.showing.is_none() && self.pin.is_none() && self.receiver.hosts().is_empty() && self.opened.is_none_or(|t| t.elapsed() > Duration::from_secs(10)) {
@@ -714,6 +719,26 @@ mod desktop {
         }
     }
 
+    /// The window's keys and mouse, as the console's window gives them (input.rs).
+    fn hear(msg: &MSG, app: &App, remote: &mut u32) {
+        let push = |i| app.input.lock().unwrap().push(i);
+        match msg.message {
+            WM_KEYDOWN | WM_KEYUP | WM_SYSKEYDOWN | WM_SYSKEYUP => {
+                let (vk, down) = (msg.wParam.0 as i32, matches!(msg.message, WM_KEYDOWN | WM_SYSKEYDOWN));
+                if let Some(usage) = crate::input::key_for(vk, down, remote) {
+                    push(crate::input::Input::Key { usage, down, remote: crate::input::gamepad_button(vk).is_some() });
+                }
+            }
+            WM_MOUSEMOVE | WM_LBUTTONDOWN | WM_LBUTTONUP | WM_RBUTTONDOWN | WM_RBUTTONUP => {
+                let mut r = windows::Win32::Foundation::RECT::default();
+                let _ = unsafe { GetClientRect(msg.hwnd, &mut r) };
+                let (x, y) = ((msg.lParam.0 & 0xFFFF) as i16 as f32, (msg.lParam.0 >> 16 & 0xFFFF) as i16 as f32);
+                push(crate::input::Input::Pointer { x: x / r.right.max(1) as f32, y: y / r.bottom.max(1) as f32, buttons: (msg.wParam.0 & 3) as u8, wheel: 0 });
+            }
+            _ => {}
+        }
+    }
+
     pub fn run() {
         unsafe {
             let instance = GetModuleHandleW(None).unwrap_or_default();
@@ -731,11 +756,13 @@ mod desktop {
                 }
             };
             let mut msg = MSG::default();
+            let mut remote = 0u32;
             loop {
                 while PeekMessageW(&mut msg, None, 0, 0, PM_REMOVE).as_bool() {
                     if msg.message == WM_QUIT {
                         return;
                     }
+                    hear(&msg, &app, &mut remote);
                     let _ = TranslateMessage(&msg);
                     DispatchMessageW(&msg);
                 }

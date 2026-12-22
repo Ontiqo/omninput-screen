@@ -11,7 +11,8 @@ use std::sync::{Arc, Mutex};
 /// What the window heard since the last turn.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Input {
-    Key { usage: u16, down: bool },
+    /// `remote`: a media remote's button, not a keyboard's key.
+    Key { usage: u16, down: bool, remote: bool },
     /// Where the pointer is (0..1 across the window), its buttons (odp::input::buttons) and the wheel (notches, + up).
     Pointer { x: f32, y: f32, buttons: u8, wheel: i16 },
 }
@@ -116,7 +117,7 @@ fn held(button: windows::Gaming::Input::GamepadButtons) -> bool {
 }
 
 /// The key a window's virtual key sends: a keyboard's own, or a remote's button as the controller's key for it.
-fn key_for(vk: i32, down: bool, remote_down: &mut u32) -> Option<u16> {
+pub fn key_for(vk: i32, down: bool, remote_down: &mut u32) -> Option<u16> {
     if let Some(b) = gamepad_button(vk) {
         // A controller's buttons are pad.rs's; a button no controller holds is a remote's. Let go: whatever went down.
         let is_remote = if down { !held(b) } else { *remote_down & b.0 != 0 };
@@ -144,7 +145,7 @@ pub fn attach(window: &windows::UI::Core::CoreWindow, queue: &Queue) -> windows:
             if let Some(a) = args.as_ref() {
                 let vk = a.VirtualKey()?.0;
                 if let Some(usage) = key_for(vk, down, &mut remote.lock().unwrap()) {
-                    q.lock().unwrap().push(Input::Key { usage, down });
+                    q.lock().unwrap().push(Input::Key { usage, down, remote: gamepad_button(vk).is_some() });
                     a.SetHandled(true)?;
                 }
             }

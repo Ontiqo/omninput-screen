@@ -29,7 +29,7 @@ const UA = "Mozilla/5.0 (Web0S; Linux/SmartTV) AppleWebKit/537.36 (KHTML, like G
   const odpPort = 54500 + Math.floor(Math.random() * 300);
   const debug = 9300 + Math.floor(Math.random() * 300);
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), "odp-pointer-"));
-  const browser = spawn(chrome, ["--headless", "--disable-gpu", `--remote-debugging-port=${debug}`, `--user-data-dir=${profile}`,
+  const browser = spawn(chrome, ["--headless", "--mute-audio", "--disable-gpu", `--remote-debugging-port=${debug}`, `--user-data-dir=${profile}`,
     "--no-first-run", "--window-size=1920,1080", `--user-agent=${UA}`, `http://127.0.0.1:${web}/?nopicture&computer=127.0.0.1:${odpPort}`]);
   let page = null;
   for (let i = 0; i < 50 && !page; i++) {

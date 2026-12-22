@@ -82,7 +82,7 @@ async function run(chrome) {
   const odpPort = 54500 + Math.floor(Math.random() * 300);
   const debug = 9300 + Math.floor(Math.random() * 300);
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), "odp-hosted-"));
-  const browser = spawn(chrome, ["--headless", "--disable-gpu", `--remote-debugging-port=${debug}`, `--user-data-dir=${profile}`,
+  const browser = spawn(chrome, ["--headless", "--mute-audio", "--disable-gpu", `--remote-debugging-port=${debug}`, `--user-data-dir=${profile}`,
     "--no-first-run", "--autoplay-policy=no-user-gesture-required",
     // tv.example is "on the internet"; the computer (odp-check, 127.0.0.1:odpPort) is "on the home network".
     `--host-resolver-rules=MAP tv.example 127.0.0.1, MAP sdk.titanos.tv ~NOTFOUND` +

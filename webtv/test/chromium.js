@@ -30,7 +30,7 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   const odpPort = 54500 + Math.floor(Math.random() * 300);
   const debug = 9300 + Math.floor(Math.random() * 300);
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), "odp-chromium-"));
-  const browser = spawn(chrome, ["--headless", "--disable-gpu", `--remote-debugging-port=${debug}`, `--user-data-dir=${profile}`,
+  const browser = spawn(chrome, ["--headless", "--mute-audio", "--disable-gpu", `--remote-debugging-port=${debug}`, `--user-data-dir=${profile}`,
     "--no-first-run", "--autoplay-policy=no-user-gesture-required", `http://127.0.0.1:${web}/?pair&nopicture&computer=127.0.0.1:${odpPort}`]);
   let version = "", page = null;
   for (let i = 0; i < 50 && !page; i++) {

@@ -163,7 +163,7 @@ final class ScreenController: GCEventViewController {
             view.addSubview(badge)
         }
         #if os(tvOS)
-        hint.text = "Hold Menu for this screen's sound and stop"
+        hint.text = "Hold Play/Pause for this screen's sound and stop"
         #elseif targetEnvironment(macCatalyst)
         hint.text = "Click and hold here for this screen's sound and stop"
         #else
@@ -850,15 +850,16 @@ final class ScreenController: GCEventViewController {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.8, execute: hold)
             return
         }
-        // Menu held brings this screen's panel over the picture (pressed, it goes to the computer as usual, when let go).
-        if showing, presses.contains(where: { $0.type == .menu }) {
-            menuWasHold = false
+        // Play/Pause held brings this screen's panel over the picture (pressed, it goes to the computer as usual, when let
+        // go). Not Menu, as Back is elsewhere: tvOS leaves the app when Menu is held, and an app can't change that.
+        if showing, presses.contains(where: { $0.type == .playPause }) {
+            playWasHold = false
             let hold = DispatchWorkItem { [weak self] in
                 guard let self, self.focused != 0 else { return }
-                self.menuWasHold = true
+                self.playWasHold = true
                 self.openHere()
             }
-            menuHeld = hold
+            playHeld = hold
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.8, execute: hold)
             return
         }
@@ -891,17 +892,28 @@ final class ScreenController: GCEventViewController {
         for p in presses { if let u = usage(p) { down.insert(u); odp_receiver_key(receiver, u, true, modifiers(p)) } }
     }
 
-    private var menuHeld: DispatchWorkItem?
-    private var menuWasHold = false
+    private var playHeld: DispatchWorkItem?
+    private var playWasHold = false
+
+    /// The system took the presses (Menu held leaves for the Home Screen): nothing stays held at the computer.
+    override func pressesCancelled(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
+        panel.released()
+        playHeld?.cancel()
+        playHeld = nil
+        selectHeld?.cancel()
+        selectHeld = nil
+        letGo()
+        super.pressesCancelled(presses, with: event)
+    }
 
     override func pressesEnded(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
         panel.released()
-        if let hold = menuHeld, presses.contains(where: { $0.type == .menu }) {
+        if let hold = playHeld, presses.contains(where: { $0.type == .playPause }) {
             hold.cancel()
-            menuHeld = nil
-            if !menuWasHold, showing {
-                odp_receiver_key(receiver, 0x29, true, 0)
-                odp_receiver_key(receiver, 0x29, false, 0)
+            playHeld = nil
+            if !playWasHold, showing {
+                odp_receiver_key(receiver, 0x2C, true, 0)
+                odp_receiver_key(receiver, 0x2C, false, 0)
             }
             return
         }
@@ -928,7 +940,8 @@ final class ScreenController: GCEventViewController {
             super.pressesEnded(presses, with: event)
             return
         }
-        for p in presses { if let u = usage(p) { down.remove(u); odp_receiver_key(receiver, u, false, modifiers(p)) } }
+        // Only what went down there (the press that closed the panel is the panel's).
+        for p in presses { if let u = usage(p), down.remove(u) != nil { odp_receiver_key(receiver, u, false, modifiers(p)) } }
     }
 }
 
