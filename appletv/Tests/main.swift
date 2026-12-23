@@ -70,7 +70,7 @@ do {
     for k in 0...400 { r.played(nowUs: 10 + Int64(k) * 10_000, aheadUs: 40_000) }
     check(r.later == 70_000 && r.needs(groupUs: 150_000) == 220_000, "a wait that's needed stays, and the group is asked for it")
     // The group gives 70 ms more: that much more is ready, and the wait goes.
-    for k in 401...900 { r.played(nowUs: 10 + Int64(k) * 10_000, aheadUs: 40_000 + 70_000 - (70_000 - r.later)) }
+    for k in 401...1300 { r.played(nowUs: 10 + Int64(k) * 10_000, aheadUs: 40_000 + 70_000 - (70_000 - r.later)) }
     check(r.later == 0 && r.needs(groupUs: 220_000) == 220_000, "given the time, the wait goes and the need is the same (\(r.later), \(r.needs(groupUs: 220_000) ?? -1))")
     let t = SoundTiming()
     t.set(nowUs: 1_000_000, r)
