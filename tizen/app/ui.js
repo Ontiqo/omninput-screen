@@ -108,13 +108,18 @@ const Ui = (() => {
       $("resting").classList.remove("dim");
     },
     settingsOpen: () => $("settings").classList.contains("open"),
-    /** Opens the settings; `info`: { paired: computers paired here, about: [[label, value], ...] for About }. */
+    /** Opens the settings; `info`: { paired: computers paired here, about: [[label, value], ...] for About, at: the
+     *  line to start on (its data-do) }. */
     openSettings(info) {
       extra = info || {};
       renaming = false;
       $("forgetitem").style.display = extra.paired > 0 ? "" : "none";
       $("settings").classList.add("open");
       go("menu");
+      if (extra.at) {
+        focus = Math.max(0, items().findIndex((el) => el.getAttribute("data-do") === extra.at));
+        showFocus();
+      }
     },
     closeSettings() {
       const input = $("newname");

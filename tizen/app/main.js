@@ -45,29 +45,35 @@
   Keys.register();
   app.start(ip);
 
-  // OK and Back held down (as on the other screen apps): at rest, holding OK makes this a meeting room's screen or
-  // not; with several computers side by side, holding OK moves the remote's keys to the next; in a meeting room,
+  // OK and Back held down (as on the other screen apps): at rest, holding OK opens the settings at the meeting room's
+  // line (it used to switch at once, which a remote put down on a sofa could do: 24 December 2026); with several computers side by side, holding OK moves the remote's keys to the next; in a meeting room,
   // holding Back sends the focused presenter away. A short press does what it always does.
   const LONG_MS = 700;
   let held = null; // { code, long, timer }
   const holdable = (code) => (code === 13 && (!app.showing() || app.tiles() > 1)) || (code === Keys.BACK && app.showing() && app.room());
+  function settings(at) {
+    let version = "";
+    try { version = tizen.application.getAppInfo().version; } catch (_) {}
+    Ui.openSettings({ paired: app.paired(), about: version ? [["Version", version]] : [], at });
+  }
   function longPress(code) {
     if (!app.showing()) {
-      if (code === 13) app.setRoom(!app.room());
+      if (code === 13) settings("room");
     } else if (code === 13) app.focusNext();
     else if (code === Keys.BACK) app.endFocused();
   }
 
   addEventListener("keydown", (e) => {
     Ui.wake();
+    // The remote repeats a key held down: nothing more until it's let go, in the settings it opened too.
+    if (held && held.code === e.keyCode) {
+      e.preventDefault();
+      return;
+    }
     if (Ui.settingsOpen()) {
       const act = (what, value) => (what === "rename" ? app.rename(value) : what === "forget" ? app.forgetAll() : what === "room" ? app.setRoom(!app.room()) : 0);
       if (Ui.settingsKey(e.keyCode, act)) e.preventDefault();
       return;
-    }
-    if (held && held.code === e.keyCode) {
-      e.preventDefault();
-      return; // the remote repeats a key held down
     }
     if (holdable(e.keyCode)) {
       const h = { code: e.keyCode, long: false, timer: 0 };
@@ -77,11 +83,7 @@
       return;
     }
     if (!app.showing()) {
-      if (e.keyCode === 40) {
-        let version = "";
-        try { version = tizen.application.getAppInfo().version; } catch (_) {}
-        Ui.openSettings({ paired: app.paired(), about: version ? [["Version", version]] : [] });
-      }
+      if (e.keyCode === 40) settings();
       else if (e.keyCode === Keys.BACK) {
         app.goodbye();
         call(() => tizen.application.getCurrentApplication().exit());

@@ -75,6 +75,8 @@ export const App = () => {
   const pictures = useRef(new Map<number, Picture>());
   const info = useRef({port: 0, fingerprint: '', paired: false});
   const held = useRef<{timer: ReturnType<typeof setTimeout> | null; fired: boolean}>({timer: null, fired: false});
+  // OK is still down from opening the settings by holding it.
+  const stillHeld = useRef(false);
   const pads = useRef(new Map<string, {index: number; state: PadState}>());
   const state = useRef({tiles, focused, settings, room, name, page});
   state.current = {tiles, focused, settings, room, name, page};
@@ -279,6 +281,11 @@ export const App = () => {
     const up = evt.eventKeyAction === 1;
     const s = state.current;
     if (s.settings) {
+      // OK still held from opening them chooses nothing.
+      if (type === 'select' && stillHeld.current) {
+        if (up) stillHeld.current = false;
+        return;
+      }
       if (renaming || !down) return;
       if (type === 'up') setItem((i) => (i + lines.length - 1) % lines.length);
       else if (type === 'down') setItem((i) => (i + 1) % lines.length);
@@ -287,7 +294,7 @@ export const App = () => {
       return;
     }
     if (!s.tiles.length) {
-      // At rest: OK shows the PIN (held: a meeting room's screen); Down or Play/Pause opens the settings.
+      // At rest: OK shows the PIN (held: the settings, at the meeting room's line); Down or Play/Pause opens the settings.
       if ((type === 'down' || type === 'playpause') && down) {
         setItem(0);
         setPage('main');
@@ -296,7 +303,10 @@ export const App = () => {
         held.current.fired = false;
         held.current.timer = setTimeout(() => {
           held.current.fired = true;
-          setRoom(!state.current.room);
+          stillHeld.current = true;
+          setItem(Math.max(0, items.findIndex((i) => i.id === 'room')));
+          setPage('main');
+          setSettings(true);
         }, HOLD_MS);
       } else if (type === 'select' && up) {
         if (held.current.timer) clearTimeout(held.current.timer);

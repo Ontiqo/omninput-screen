@@ -95,7 +95,7 @@
     };
   })();
 
-  // The remote: OK held makes a meeting room's screen (at rest) or moves the keys to the next computer (several
+  // The remote: OK held opens the settings at the meeting room's line (at rest) or moves the keys to the next computer (several
   // showing); Back held in a meeting room sends the focused presenter away. A short press does what it always does.
   const LONG_MS = 700;
   let held = null;
@@ -103,7 +103,8 @@
   const usage = (e) => (P.usage && P.usage(e)) || Keys.usage(e);
   const holdable = (c) => (c === 13 && (!app.showing() || app.tiles() > 1)) || (isBack(c) && app.showing() && app.room());
   function longPress(c) {
-    if (!app.showing()) { if (c === 13) app.setRoom(!app.room()); }
+    // The version as build.sh writes it into webOS's appinfo.json.
+    if (!app.showing()) { if (c === 13) Ui.openSettings({ paired: app.paired(), about: [["Version", "1.0.0"]], at: "room" }); }
     else if (c === 13) app.focusNext();
     else if (isBack(c)) app.endFocused();
   }
@@ -130,11 +131,12 @@
     if (pointerOk(e)) return;
     if (P.exits.includes(e.keyCode)) { e.preventDefault(); leave(); return; }
     if (asking.isOpen()) { asking.key(isBack(e.keyCode) ? 0 : e.keyCode); e.preventDefault(); return; }
+    // A key held down repeats: nothing more until it's let go, in the settings it opened too.
+    if (held && held.code === e.keyCode) { e.preventDefault(); return; }
     if (Ui.settingsOpen()) {
       if (Ui.settingsKey(isBack(e.keyCode) ? 10009 : e.keyCode, act)) e.preventDefault();
       return;
     }
-    if (held && held.code === e.keyCode) { e.preventDefault(); return; }
     if (holdable(e.keyCode)) {
       const hh = { code: e.keyCode, long: false, timer: 0 };
       hh.timer = setTimeout(() => { hh.long = true; longPress(hh.code); }, LONG_MS);

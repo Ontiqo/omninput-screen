@@ -31,8 +31,8 @@ and its WASM Player came with the 2021 models.
 
 The resting screen is the other apps' design (Android's `Resting.kt`, the Xbox app's `video.rs`): the Omninput tile
 and name, the clock, this screen's name, the two steps with the PIN in the second, `omninput.app/get`, the address to
-type, and against burn-in a drift a place a minute and a dim after ten quiet minutes. OK shows a PIN; OK held makes
-this a meeting room's screen (or not); Down opens the settings (rename, meeting room, forget the computers paired
+type, and against burn-in a drift a place a minute and a dim after ten quiet minutes. OK shows a PIN; OK held opens
+the settings at the meeting room's line; Down opens the settings (rename, meeting room, forget the computers paired
 here); Back leaves the app. While a computer shows, every key goes to it (Back as Escape, play/pause as Space, channel
 up/down as Page Up/Down, numbers as digits); with several side by side, OK held moves the keys to the next; in a
 meeting room, Back held sends the focused presenter away. Game controllers (Bluetooth or USB) go as controllers to a
