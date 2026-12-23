@@ -66,6 +66,13 @@ tvOS privacy policy text set. All three waiting for review.
   phone (a closed iPhone Duo) and, on its side, over each other; fixed in build 9, checked in the simulator. Answered and resubmitted
   with build 9 the same day; the notes say the recording is of build 7.
 
+**tvOS review, 2026-12-24:** rejected for information (guideline 2.1), no fault in the app named; build 5 reviewed on an
+Apple TV. The Mac and iOS versions are still waiting for review. Not answered yet. Apple wants:
+- A **filmed** demo video (not a simulator) with a physical Apple TV and the Mac both in view: first pairing, then the
+  whole workflow. Its link goes in App Review Information, then reply in the submission.
+- The business model (2.1(b)): who uses paid content, where it is bought, what purchases the app gives access to, and
+  what is unlocked without In-App Purchase.
+
 **Pictures added 2026-12-19:** iPhone Duo screenshots (1398 x 2034, the closed size: the app's own drawing, as
 `simctl io screenshot` fails on the Duo) and the product page header and search results image from
 `tools/make-apple-creative-assets.py` (no words, logos or prices, the subject inside Apple's art safe area).
