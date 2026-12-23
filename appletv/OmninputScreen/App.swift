@@ -266,6 +266,15 @@ final class ScreenController: GCEventViewController {
         advertise(info["name"] as? String ?? "Apple TV")
         showWaiting(pin: nil)
         if UserDefaults.standard.bool(forKey: "room") { setRoom(true) }
+        // Back from the background: its name on the network went with it, and the address may be another.
+        NotificationCenter.default.addObserver(forName: UIApplication.willEnterForegroundNotification, object: nil, queue: .main) { [weak self] _ in
+            guard let self, let receiver = self.receiver, let raw = odp_receiver_info(receiver) else { return }
+            let info = (try? JSONSerialization.jsonObject(with: Data(String(cString: raw).utf8))) as? [String: Any] ?? [:]
+            odp_receiver_free_string(raw)
+            checkLog("odp back in front")
+            self.advertise(info["name"] as? String ?? "Apple TV")
+            if !self.showing { self.showWaiting(pin: self.pin) }
+        }
         // Where the sound comes out (TV, soundbar, AirPlay or Bluetooth speakers): the computer tunes again on a change.
         NotificationCenter.default.addObserver(forName: AVAudioSession.routeChangeNotification, object: nil, queue: .main) { [weak self] _ in
             self?.reportOutput()
