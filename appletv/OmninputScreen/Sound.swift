@@ -145,28 +145,25 @@ final class Reserve {
     static let most: Int64 = 250_000
     private(set) var us: Int64 = 40_000
     private(set) var later: Int64 = 0
-    /// Ready beyond what's needed (negative: short of it), from the last full stretch; nil: not known yet.
-    private(set) var spare: Int64?
+    /// The group's time this TV needs for its sound: the most of the last few stretches; nil: not known yet.
+    var needs: Int64? { stretches.max() }
+    private var stretches: [Int64] = []
     private var gaps: [Int64] = []
     private var least = Int64.max
     private var since: Int64 = 0
 
-    /// Each piece played in step, with how much was ready before it. Every 3 s: what's to spare, and a wait that's no
-    /// longer needed is given back.
-    func played(nowUs: Int64, aheadUs: Int64) {
+    /// Each piece in step, with how long before its time it came (once on the player, played on time), and the group's
+    /// time then. Every 3 s: what the TV needs, and a wait that's no longer needed is given back. Measured by when
+    /// pieces come, not by what happens to be ready: that swings while the sound catches up with a move.
+    func played(nowUs: Int64, earlyUs: Int64, groupUs: Int64) {
         if since == 0 { since = nowUs }
-        least = min(least, aheadUs)
+        least = min(least, earlyUs - later - groupUs)
         guard nowUs - since > 3_000_000 else { return }
-        let over = least - us
-        // Less wait makes less ready: what's to spare stays the same measure of the group's time.
-        let back = over > 20_000 ? min(later, over) : 0
-        later -= back
-        spare = over - back
+        stretches = stretches.suffix(3) + [us - least]
+        let over = least + groupUs + later - us
+        if over > 20_000 { later -= min(later, over) }
         (since, least) = (nowUs, Int64.max)
     }
-
-    /// The group's time this TV needs for its sound, given the group's time now.
-    func needs(groupUs: Int64) -> Int64? { spare.map { groupUs + later - $0 } }
 
     /// The player ran dry at `nowUs`. `lateUs`: how late a sample put on it now lands (in step only, else nil).
     func ranDry(nowUs: Int64, lateUs: Int64?) {
@@ -187,18 +184,24 @@ final class Reserve {
 final class SoundTiming {
     private let lock = NSLock()
     private var (at, wait): (Int64, Int64) = (0, 0)
-    private var needs: (Int64) -> Int64? = { _ in nil }
+    private var needs: Int64?
+    private var groupUs: Int64 = 0
 
     func set(nowUs: Int64, _ r: Reserve) {
-        let (later, spare) = (r.later, r.spare)
+        let (later, need) = (r.later, r.needs)
         lock.lock()
         defer { lock.unlock() }
-        (at, wait) = (nowUs, later)
-        needs = { g in spare.map { g + later - $0 } }
+        (at, wait, needs) = (nowUs, later, need)
+    }
+
+    /// The group's time, which the pictures carry.
+    var group: Int64 {
+        get { lock.lock(); defer { lock.unlock() }; return groupUs }
+        set { lock.lock(); defer { lock.unlock() }; groupUs = newValue }
     }
 
     /// nil once no sound has come in step for 3 s.
-    func now(nowUs: Int64) -> (later: Int64, needs: (Int64) -> Int64?)? {
+    func now(nowUs: Int64) -> (later: Int64, needs: Int64?)? {
         lock.lock()
         defer { lock.unlock() }
         return nowUs - at < 3_000_000 ? (wait, needs) : nil
@@ -274,7 +277,8 @@ final class Sound {
         }
         let before = reserve.later
         if next.dry { reserve.ranDry(nowUs: nowUs(), lateUs: next.at - playAtUs) }
-        reserve.played(nowUs: nowUs(), aheadUs: next.ahead)
+        // On time, this piece would have had as much ready before it as it came early.
+        reserve.played(nowUs: nowUs(), earlyUs: next.ahead - (next.at - playAtUs - reserve.later), groupUs: Sound.timing.group)
         Sound.timing.set(nowUs: nowUs(), reserve)
         // Later from here on: the wait goes in now, where the sound had stopped anyway.
         let wait = reserve.later > before ? max(0, playAtUs + reserve.later - next.at) : 0
@@ -290,7 +294,7 @@ final class Sound {
         let s = AVAudioSession.sharedInstance()
         delays += ", session \(Int(s.outputLatency * 1e6)) us, a turn \(Int(s.ioBufferDuration * 1e6)) us, \(Int(s.sampleRate)) Hz"
         #endif
-        report("odp sound \(playAtUs == 0 ? "as it comes" : "in step"): \(seen.pieces) pieces, \(seen.gaps) gaps, \(seen.eased) eased, ready \(seen.least / 1000)-\(seen.most / 1000) ms, reserve \(reserve.us / 1000), later \(reserve.later / 1000), spare \((reserve.spare ?? 0) / 1000); \(delays)")
+        report("odp sound \(playAtUs == 0 ? "as it comes" : "in step"): \(seen.pieces) pieces, \(seen.gaps) gaps, \(seen.eased) eased, ready \(seen.least / 1000)-\(seen.most / 1000) ms, reserve \(reserve.us / 1000), later \(reserve.later / 1000), needs \((reserve.needs ?? 0) / 1000); \(delays)")
         seen = (0, 0, 0, Int64.max, Int64.min)
     }
 
