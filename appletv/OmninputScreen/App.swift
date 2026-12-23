@@ -721,8 +721,8 @@ final class ScreenController: GCEventViewController {
         odp_receiver_key(receiver, key, false, 0)
     }
 
-    /// The centre button, pressed while nothing shows: a short press opens pairing, holding it makes this screen a
-    /// meeting room's (or not).
+    /// The centre button, pressed while nothing shows: a short press opens pairing, holding it opens the
+    /// settings at the meeting room's line.
     private var selectHeld: DispatchWorkItem?
     private var selectWasHold = false
     /// A meeting room's screen (kept in the app's settings).
@@ -791,13 +791,14 @@ final class ScreenController: GCEventViewController {
                 openSettings()
                 return
             }
-            // The centre button opens pairing (held: a meeting room); Menu leaves the app as usual.
+            // The centre button opens pairing (held: the settings, at the meeting room's line: held by accident, it
+            // changes nothing); Menu leaves the app as usual.
             if presses.contains(where: { $0.type == .select }) {
                 selectWasHold = false
                 let hold = DispatchWorkItem { [weak self] in
                     guard let self else { return }
                     self.selectWasHold = true
-                    self.setRoom(!self.room)
+                    self.openSettings(at: self.roomLine)
                 }
                 selectHeld = hold
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.8, execute: hold)
