@@ -143,7 +143,7 @@ final class Playout {
 /// sound here plays `later` than the group's time. Both grow only when gaps keep coming, not for one hiccup.
 final class Reserve {
     static let most: Int64 = 250_000
-    private(set) var us: Int64 = 40_000
+    private(set) var us: Int64 = 60_000
     private(set) var later: Int64 = 0
     /// The group's time this TV needs for its sound: the most of the last few stretches; nil: not known yet.
     var needs: Int64? { stretches.max() }
@@ -161,7 +161,7 @@ final class Reserve {
         guard nowUs - since > 3_000_000 else { return }
         stretches = stretches.suffix(3) + [us - least]
         let over = least + groupUs + later - us
-        if over > 20_000 { later -= min(later, over) }
+        if over > 5_000 { later -= min(later, over) }
         (since, least) = (nowUs, Int64.max)
     }
 

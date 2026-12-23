@@ -107,10 +107,10 @@ do {
     r.ranDry(nowUs: 3, lateUs: 40_000)
     check(r.later == 70_000, "gaps that keep coming make the sound wait (\(r.later) us)")
     for k in 0...400 { r.played(nowUs: 10 + Int64(k) * 10_000, earlyUs: 40_000, groupUs: 150_000) }
-    check(r.later == 70_000 && r.needs == 220_000, "a wait that's needed stays, and the group is asked for it")
+    check(r.later == 70_000 && r.needs == 240_000, "a wait that's needed stays, and the group is asked for it")
     // The group gives 70 ms more: that much more is ready, and the wait goes.
     for k in 401...1300 { r.played(nowUs: 10 + Int64(k) * 10_000, earlyUs: 40_000 + r.later, groupUs: 220_000) }
-    check(r.later == 0 && r.needs == 220_000, "given the time, the wait goes and the need is the same (\(r.later), \(r.needs ?? -1))")
+    check(r.later == 0 && r.needs == 240_000, "given the time, the wait goes and the need is the same (\(r.later), \(r.needs ?? -1))")
     let t = SoundTiming()
     t.set(nowUs: 1_000_000, r)
     check(t.now(nowUs: 2_000_000)?.later == 0 && t.now(nowUs: 5_000_000) == nil, "the picture follows the sound only while there is some")
