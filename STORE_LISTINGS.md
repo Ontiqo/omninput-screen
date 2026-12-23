@@ -146,6 +146,11 @@ Vega 1.0.0 (build 1) built 2026-12-19 with its icon (`vega/build.sh release` on 
 and x86_64 `.vpkg`s kept outside git in `vega/dist/`). While the Fire OS release is in review the listing offers only
 "Cancel Release", so the Vega release (armv7, Amazon Vega TV) waits until that review ends.
 
+**Live** (2026-12-23): 1.0.0 (version code 100) passed review and is published: https://www.amazon.com/dp/B0HWRNN9ZG
+(ASIN B0HWRNN9ZG). The listing takes a new release again. Don't send the Vega package of 2026-12-19: it lacks the Menu
+and held-OK corrections and the panel over a picture (branch `receiver-panel`) and the smoother sound (b5d1df1). Build a
+new one for both Fire OS and Vega once the sound has been listened to.
+
 ## Samsung Seller Office: Samsung TVs (Tizen, 2021 and later)
 
 **App title**: Omninput Screen
