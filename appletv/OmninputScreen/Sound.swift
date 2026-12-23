@@ -9,6 +9,8 @@ import AVFoundation
 /// most 0.2%, inaudible), never with gaps. Only a large error (the start, a gap in the network) is fixed at once.
 final class Playout {
     static let resyncUs: Int64 = 15_000
+    /// How large an error is eased out at once (resyncUs in step; more where sound plays as it comes, see Reserve).
+    var resync = Playout.resyncUs
     static let maxSkew = 0.002
     static let correctS = 2.0
     private var started = false
@@ -26,7 +28,7 @@ final class Playout {
     func frame(_ pcm: [Float], atUs: Int64, landsUs: Int64) -> (silence: Int, samples: [Float])? {
         if atUs == 0 { started = true; return (0, resample(pcm, speed: 1)) }
         let e = landsUs - atUs
-        far = started && abs(e) > Playout.resyncUs ? far + 1 : 0
+        far = started && abs(e) > resync ? far + 1 : 0
         // Playing: a lasting error is eased out (each frame cross-faded with itself shifted, up to 5 ms a frame),
         // never a gap or a jump.
         if started && far >= 5 { far = 0; ease += e }
@@ -102,6 +104,28 @@ final class Playout {
     }
 }
 
+/// Sound held ready ahead of what's playing, so a piece that arrives late leaves no gap. Playing as it comes: `us` of
+/// it, always. In step: what the group's time leaves; where that's too little (a TV with a long delay of its own), the
+/// sound here plays `later` than the group's time. Both grow only when gaps keep coming, not for one hiccup.
+final class Reserve {
+    static let most: Int64 = 250_000
+    private(set) var us: Int64 = 40_000
+    private(set) var later: Int64 = 0
+    private var gaps: [Int64] = []
+
+    /// The player ran dry at `nowUs`. `lateUs`: how late a sample put on it now lands (in step only, else nil).
+    func ranDry(nowUs: Int64, lateUs: Int64?) {
+        gaps = gaps.filter { nowUs - $0 < 10_000_000 } + [nowUs]
+        guard gaps.count >= 3 else { return }
+        gaps = []
+        if let lateUs {
+            later = min(max(later + 20_000, lateUs + 30_000), Reserve.most)
+        } else {
+            us = min(us + 20_000, Reserve.most)
+        }
+    }
+}
+
 /// The cast's sound (odp L4 PCM: 16-bit, 48 kHz stereo, 10 ms a frame) on this TV's output, in step (Playout).
 final class Sound {
     private let engine = AVAudioEngine()
@@ -111,6 +135,12 @@ final class Sound {
     private let playout = Playout()
     /// Samples scheduled on the player so far.
     private var scheduled: Int64 = 0
+    private let reserve = Reserve()
+    /// Check runs: told every 2 s how the sound goes. `old`: plays as builds up to 9 did, to compare.
+    static var report: ((String) -> Void)?
+    static var old = false
+    private var told: Int64 = 0
+    private var seen = (pieces: 0, gaps: 0, eased: 0, least: Int64.max, most: Int64.min)
 
     init() {
         #if !os(macOS) // (tests build this on a Mac)
@@ -123,24 +153,67 @@ final class Sound {
         player.play()
     }
 
-    /// When the next sample scheduled reaches the speaker, on this TV's clock (microseconds since 1970).
-    private func lands() -> Int64 {
+    /// What this TV box adds after the player (its output, HDMI), as the system reports it. The engine's figure and the
+    /// session's are the same delay, seen from two places: the larger, not both together.
+    private func latency() -> Int64 {
+        #if os(macOS)
+        return Int64(engine.outputNode.presentationLatency * 1e6)
+        #else
+        let (engineS, sessionS) = (engine.outputNode.presentationLatency, AVAudioSession.sharedInstance().outputLatency)
+        return Int64((Sound.old ? engineS + sessionS : max(engineS, sessionS)) * 1e6)
+        #endif
+    }
+
+    /// When the next sample scheduled reaches the speaker, on this TV's clock (microseconds since 1970); how much is
+    /// still to play before it; and whether the player had run dry.
+    private func lands() -> (at: Int64, ahead: Int64, dry: Bool) {
         let now = nowUs()
-        guard let node = player.lastRenderTime, node.isHostTimeValid, let time = player.playerTime(forNodeTime: node) else { return now }
+        guard let node = player.lastRenderTime, node.isHostTimeValid, let time = player.playerTime(forNodeTime: node) else { return (now, 0, false) }
         let hostNow = mach_absolute_time()
         let renderedAt = now - Int64(AVAudioTime.seconds(forHostTime: hostNow > node.hostTime ? hostNow - node.hostTime : 0) * 1e6)
         // The player goes on counting while it has nothing to play (before the first sound, or when some came late),
         // and the next sound starts where it is by then: without this it would be told to land too early for as long
         // as that gap was.
+        let dry = scheduled > 0 && time.sampleTime > scheduled
         scheduled = max(scheduled, time.sampleTime)
-        let ahead = scheduled - time.sampleTime
-        // What the TV adds after the box (HDMI, the TV's own processing) as tvOS reports it.
-        #if os(macOS)
-        let latency = Int64(engine.outputNode.presentationLatency * 1e6)
-        #else
-        let latency = Int64((engine.outputNode.presentationLatency + AVAudioSession.sharedInstance().outputLatency) * 1e6)
+        let ahead = (scheduled - time.sampleTime) * 1_000_000 / 48_000
+        return (renderedAt + ahead + latency(), ahead, dry)
+    }
+
+    /// How a piece due at `playAtUs` (0: as it comes) goes on the player: silence (samples) first, and its samples.
+    private func place(_ samples: [Float], playAtUs: Int64) -> (silence: Int, samples: [Float])? {
+        let next = lands()
+        seen.pieces += 1
+        seen.gaps += next.dry ? 1 : 0
+        (seen.least, seen.most) = (min(seen.least, next.ahead), max(seen.most, next.ahead))
+        if Sound.old { return playout.frame(samples, atUs: playAtUs, landsUs: next.at) }
+        if playAtUs == 0 {
+            if next.dry { reserve.ranDry(nowUs: nowUs(), lateUs: nil) }
+            playout.resync = 60_000
+            // Nothing left to play (or the start): the reserve is made again, then this piece.
+            let fill = next.ahead <= 0 ? reserve.us : 0
+            guard let out = playout.frame(samples, atUs: 1, landsUs: 1 + next.ahead + fill - reserve.us) else { return nil }
+            return (out.silence + Int(fill * 48 / 1000), out.samples)
+        }
+        playout.resync = Playout.resyncUs
+        let before = reserve.later
+        if next.dry { reserve.ranDry(nowUs: nowUs(), lateUs: next.at - playAtUs) }
+        // Later from here on: the wait goes in now, where the sound had stopped anyway.
+        let wait = reserve.later > before ? max(0, playAtUs + reserve.later - next.at) : 0
+        guard let out = playout.frame(samples, atUs: playAtUs + reserve.later, landsUs: next.at + wait) else { return nil }
+        return (out.silence + Int(wait * 48 / 1000), out.samples)
+    }
+
+    private func tell(_ playAtUs: Int64) {
+        guard let report = Sound.report, nowUs() - told > 2_000_000 else { return }
+        told = nowUs()
+        var delays = "engine \(Int(engine.outputNode.presentationLatency * 1e6)) us"
+        #if !os(macOS)
+        let s = AVAudioSession.sharedInstance()
+        delays += ", session \(Int(s.outputLatency * 1e6)) us, a turn \(Int(s.ioBufferDuration * 1e6)) us, \(Int(s.sampleRate)) Hz"
         #endif
-        return renderedAt + ahead * 1_000_000 / 48_000 + latency
+        report("odp sound \(Sound.old ? "old" : "new") \(playAtUs == 0 ? "as it comes" : "in step"): \(seen.pieces) pieces, \(seen.gaps) gaps, \(seen.eased) eased, ready \(seen.least / 1000)-\(seen.most / 1000) ms, reserve \(reserve.us / 1000), later \(reserve.later / 1000); \(delays)")
+        seen = (0, 0, 0, Int64.max, Int64.min)
     }
 
     func stop() {
@@ -158,7 +231,10 @@ final class Sound {
                 let s = raw.bindMemory(to: Int16.self)
                 for i in 0..<(n * 2) { samples[i] = Float(Int16(littleEndian: s[i])) / 32768 }
             }
-            guard let out = self.playout.frame(samples, atUs: playAtUs, landsUs: self.lands()) else { return }
+            let placed = self.place(samples, playAtUs: playAtUs)
+            if let placed, abs(placed.samples.count / 2 - n) > 8 { self.seen.eased += 1 }
+            self.tell(playAtUs)
+            guard let out = placed else { return }
             if out.silence > 0, let quiet = AVAudioPCMBuffer(pcmFormat: self.format, frameCapacity: AVAudioFrameCount(out.silence)) {
                 quiet.frameLength = AVAudioFrameCount(out.silence)
                 for c in 0..<2 { quiet.floatChannelData![c].update(repeating: 0, count: out.silence) }
