@@ -111,7 +111,28 @@ final class Reserve {
     static let most: Int64 = 250_000
     private(set) var us: Int64 = 40_000
     private(set) var later: Int64 = 0
+    /// Ready beyond what's needed (negative: short of it), from the last full stretch; nil: not known yet.
+    private(set) var spare: Int64?
     private var gaps: [Int64] = []
+    private var least = Int64.max
+    private var since: Int64 = 0
+
+    /// Each piece played in step, with how much was ready before it. Every 3 s: what's to spare, and a wait that's no
+    /// longer needed is given back.
+    func played(nowUs: Int64, aheadUs: Int64) {
+        if since == 0 { since = nowUs }
+        least = min(least, aheadUs)
+        guard nowUs - since > 3_000_000 else { return }
+        let over = least - us
+        // Less wait makes less ready: what's to spare stays the same measure of the group's time.
+        let back = over > 20_000 ? min(later, over) : 0
+        later -= back
+        spare = over - back
+        (since, least) = (nowUs, Int64.max)
+    }
+
+    /// The group's time this TV needs for its sound, given the group's time now.
+    func needs(groupUs: Int64) -> Int64? { spare.map { groupUs + later - $0 } }
 
     /// The player ran dry at `nowUs`. `lateUs`: how late a sample put on it now lands (in step only, else nil).
     func ranDry(nowUs: Int64, lateUs: Int64?) {
@@ -120,9 +141,33 @@ final class Reserve {
         gaps = []
         if let lateUs {
             later = min(max(later + 20_000, lateUs + 30_000), Reserve.most)
+            (since, least) = (nowUs, Int64.max)
         } else {
             us = min(us + 20_000, Reserve.most)
         }
+    }
+}
+
+/// What the picture has to know of the sound (they're on threads of their own): how much later than the group's time it
+/// plays, so the picture waits as long; and the group's time it needs, which the computer is told.
+final class SoundTiming {
+    private let lock = NSLock()
+    private var (at, wait): (Int64, Int64) = (0, 0)
+    private var needs: (Int64) -> Int64? = { _ in nil }
+
+    func set(nowUs: Int64, _ r: Reserve) {
+        let (later, spare) = (r.later, r.spare)
+        lock.lock()
+        defer { lock.unlock() }
+        (at, wait) = (nowUs, later)
+        needs = { g in spare.map { g + later - $0 } }
+    }
+
+    /// nil once no sound has come in step for 3 s.
+    func now(nowUs: Int64) -> (later: Int64, needs: (Int64) -> Int64?)? {
+        lock.lock()
+        defer { lock.unlock() }
+        return nowUs - at < 3_000_000 ? (wait, needs) : nil
     }
 }
 
@@ -136,6 +181,7 @@ final class Sound {
     /// Samples scheduled on the player so far.
     private var scheduled: Int64 = 0
     private let reserve = Reserve()
+    static let timing = SoundTiming()
     /// Check runs: told every 2 s how the sound goes. `old`: plays as builds up to 9 did, to compare.
     static var report: ((String) -> Void)?
     static var old = false
@@ -198,6 +244,8 @@ final class Sound {
         playout.resync = Playout.resyncUs
         let before = reserve.later
         if next.dry { reserve.ranDry(nowUs: nowUs(), lateUs: next.at - playAtUs) }
+        reserve.played(nowUs: nowUs(), aheadUs: next.ahead)
+        Sound.timing.set(nowUs: nowUs(), reserve)
         // Later from here on: the wait goes in now, where the sound had stopped anyway.
         let wait = reserve.later > before ? max(0, playAtUs + reserve.later - next.at) : 0
         guard let out = playout.frame(samples, atUs: playAtUs + reserve.later, landsUs: next.at + wait) else { return nil }
@@ -212,7 +260,7 @@ final class Sound {
         let s = AVAudioSession.sharedInstance()
         delays += ", session \(Int(s.outputLatency * 1e6)) us, a turn \(Int(s.ioBufferDuration * 1e6)) us, \(Int(s.sampleRate)) Hz"
         #endif
-        report("odp sound \(Sound.old ? "old" : "new") \(playAtUs == 0 ? "as it comes" : "in step"): \(seen.pieces) pieces, \(seen.gaps) gaps, \(seen.eased) eased, ready \(seen.least / 1000)-\(seen.most / 1000) ms, reserve \(reserve.us / 1000), later \(reserve.later / 1000); \(delays)")
+        report("odp sound \(Sound.old ? "old" : "new") \(playAtUs == 0 ? "as it comes" : "in step"): \(seen.pieces) pieces, \(seen.gaps) gaps, \(seen.eased) eased, ready \(seen.least / 1000)-\(seen.most / 1000) ms, reserve \(reserve.us / 1000), later \(reserve.later / 1000), spare \((reserve.spare ?? 0) / 1000); \(delays)")
         seen = (0, 0, 0, Int64.max, Int64.min)
     }
 

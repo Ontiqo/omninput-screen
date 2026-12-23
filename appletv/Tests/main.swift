@@ -61,6 +61,23 @@ do {
 }
 
 do {
+    let r = Reserve()
+    r.ranDry(nowUs: 1, lateUs: 10_000)
+    check(r.later == 0, "one gap changes nothing")
+    r.ranDry(nowUs: 2, lateUs: 10_000)
+    r.ranDry(nowUs: 3, lateUs: 40_000)
+    check(r.later == 70_000, "gaps that keep coming make the sound wait (\(r.later) us)")
+    for k in 0...400 { r.played(nowUs: 10 + Int64(k) * 10_000, aheadUs: 40_000) }
+    check(r.later == 70_000 && r.needs(groupUs: 150_000) == 220_000, "a wait that's needed stays, and the group is asked for it")
+    // The group gives 70 ms more: that much more is ready, and the wait goes.
+    for k in 401...900 { r.played(nowUs: 10 + Int64(k) * 10_000, aheadUs: 40_000 + 70_000 - (70_000 - r.later)) }
+    check(r.later == 0 && r.needs(groupUs: 220_000) == 220_000, "given the time, the wait goes and the need is the same (\(r.later), \(r.needs(groupUs: 220_000) ?? -1))")
+    let t = SoundTiming()
+    t.set(nowUs: 1_000_000, r)
+    check(t.now(nowUs: 2_000_000)?.later == 0 && t.now(nowUs: 5_000_000) == nil, "the picture follows the sound only while there is some")
+}
+
+do {
     let au = Data([0, 0, 0, 1, 0x67, 1, 2, 0, 0, 1, 0x68, 3, 0, 0, 0, 1, 0x65, 4, 5, 0])
     let units = nalUnits(au)
     check(units.map { $0.first ?? 0 } == [0x67, 0x68, 0x65] && units.last == Data([0x65, 4, 5]), "NAL units split at 3- and 4-byte start codes, trailing zeros dropped")

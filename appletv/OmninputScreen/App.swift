@@ -402,14 +402,20 @@ final class ScreenController: GCEventViewController {
             tile.video.flush()
             odp_receiver_decoder_failed(receiver, tile.slot)
         }
-        guard let sb = tile.h264.sample(au, ptsUs: showAt > 0 ? showAt : nowUs(), immediately: showAt == 0) else { return }
+        // The picture waits as long as the sound does, so the two stay together.
+        let sound = showAt > 0 ? Sound.timing.now(nowUs: nowUs()) : nil
+        guard let sb = tile.h264.sample(au, ptsUs: showAt > 0 ? showAt + (sound?.later ?? 0) : nowUs(), immediately: showAt == 0) else { return }
         tile.video.enqueue(sb)
-        // Every 5 s, the median delay from capture to the display layer (odp sync.latency).
+        // Every 5 s, the median delay from capture to the display layer (odp sync.latency), or what this TV's sound
+        // needs if that's more (the computer adds 30 ms): every screen is given that time, and this one needn't wait.
         if captured > 0 {
             tile.delays.append(nowUs() - captured)
             if tile.delays.count > 300 { tile.delays.removeFirst(150) }
             if Date().timeIntervalSince(tile.reported) >= 5, tile.delays.count >= 10 {
-                odp_receiver_latency(receiver, tile.slot, tile.delays.sorted()[tile.delays.count / 2])
+                let picture = tile.delays.sorted()[tile.delays.count / 2]
+                let forSound = captured > 0 ? sound?.needs(showAt - captured) ?? 0 : 0
+                odp_receiver_latency(receiver, tile.slot, min(max(picture, forSound - 30_000), 470_000))
+                checkLog("odp picture \(picture / 1000) ms after capture, group \(showAt > 0 ? (showAt - captured) / 1000 : 0), waits \((sound?.later ?? 0) / 1000), sound needs \(forSound / 1000)")
                 tile.reported = Date()
             }
         }
