@@ -195,6 +195,13 @@ Submitted.
 (plain http on purpose: titan/README.md). Developer site https://ontiqo.com, documentation https://omninput.app/screens.
 1080p, no login, no IP blocking, no cookies, no ads, video and audio. Submitted to Titan's QA.
 
+**QA report, 2026-12-23:** failed on all 21 TVs (Philips 2023 to 2026, JVC, Sharp): blank screen. A redirect loop at the
+address, not the app; fixed 2026-12-24 (titan/README.md, "The redirect loop"). The app itself is unchanged. Still to do:
+"Mark as fixed" in the portal's report, so that they test again.
+
+**User agent change, 2027 TVs** (Titan's email, 2026-12-24): `CE-HTML`, `SignOn` and `WhaleTV` leave the string. The app
+reads only the brand in brackets; `platform.js` gives "Philips TV" for both of Titan's examples. Nothing to do.
+
 ## LG Seller Lounge (LG webOS TVs, 2021 and later)
 
 **Submission 1** (2026-12-19): app ID app.omninput.screen, Life > Utility, General Audiences (Brazil self-check: All),

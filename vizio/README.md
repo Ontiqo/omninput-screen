@@ -58,8 +58,12 @@ address, issued through an Ontiqo service), so the app can be https: engine and 
   workers.dev address), on the custom domain `vizio.omninput.tv` (attached once by API: `PUT
   /accounts/<id>/workers/domains`). Not Pages: Pages sends http to https, on its own addresses and on custom domains;
 - zone settings: Always Use HTTPS **off**, Automatic HTTPS Rewrites **off**, HSTS **off**;
-- a redirect rule sends any `https://` request back to `http://` (302, path and query kept), so a browser that tries
-  https first (Chrome's HTTPS-Upgrades, from 115) lands on http, where `ws://` to the home network is allowed;
+- **Universal SSL off** for the whole zone (2026-12-24; SSL/TLS, Edge Certificates, or `PATCH
+  /zones/<id>/ssl/universal/settings {"enabled": false}`). While it is on, Cloudflare publishes an HTTPS (type 65) DNS
+  record for the name. Chromium reads it and opens http as https by itself, the rule below sends it back, and the page
+  ends in ERR_TOO_MANY_REDIRECTS: a blank screen on a TV. Leave it off;
+- a redirect rule sends any `https://` request back to `http://` (302, path and query kept), for an address typed or
+  linked as https;
 - `_headers` (written by the build): `index.html` is always asked for again, the other files keep (their addresses
   carry their hash).
 
@@ -106,7 +110,8 @@ the check over a real internet page load, not seen otherwise.
 
 Found on the way: before the https-to-http rule, Chrome 128 opened `http://...` as **https** by itself
 (HTTPS-Upgrades, since Chrome 115, when the https address answers), which would have stopped `ws://` to the home
-network. The rule makes that upgrade fall back to http.
+network. The rule answered that upgrade, but not the one Chromium makes from the HTTPS DNS record: that looped until
+Universal SSL was turned off on 2026-12-24 (`../titan/README.md`, "The redirect loop").
 
 Not checked (no simulator exists): the app on a VIZIO TV: whether the library loads into an http app, the real
 library's events, the TV's MSE latency and decoder, the remote's real codes, the on-screen keyboard, 4K.

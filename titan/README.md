@@ -67,8 +67,12 @@ server work outside this repository.
   workers.dev address), on the custom domain `titan.omninput.tv` (attached once by API: `PUT
   /accounts/<id>/workers/domains`). Not Pages: Pages sends http to https, on its own addresses and on custom domains;
 - zone settings: Always Use HTTPS **off**, Automatic HTTPS Rewrites **off**, HSTS **off**;
-- a redirect rule sends any `https://` request back to `http://` (302, path and query kept), so a browser that tries
-  https first (Chrome's HTTPS-Upgrades, from 115) lands on http, where `ws://` to the home network is allowed;
+- **Universal SSL off** for the whole zone (2026-12-24; SSL/TLS, Edge Certificates, or `PATCH
+  /zones/<id>/ssl/universal/settings {"enabled": false}`). While it is on, Cloudflare publishes an HTTPS (type 65) DNS
+  record for the name. Chromium reads it and opens http as https by itself, the rule below sends it back, and the page
+  ends in ERR_TOO_MANY_REDIRECTS: a blank screen on a TV. Leave it off;
+- a redirect rule sends any `https://` request back to `http://` (302, path and query kept), for an address typed or
+  linked as https;
 - `_headers` (written by the build): `index.html` is always asked for again, the other files keep (their addresses
   carry their hash).
 
@@ -120,13 +124,14 @@ the check over a real internet page load, not seen otherwise.
 
 Found on the way: before the https-to-http rule, Chrome 128 opened `http://...` as **https** by itself
 (HTTPS-Upgrades, since Chrome 115, when the https address answers), which would have stopped `ws://` to the home
-network. The rule makes that upgrade fall back to http.
+network. The rule answered that upgrade, but not the one Chromium makes from the HTTPS DNS record.
 
-Seen 2026-12-19: today's desktop Chrome (with "Always use secure connections", or its default HTTPS-Upgrades) does
-not fall back on the redirect any more: `http://titan.omninput.tv/` typed into it shows Chrome's error page, while
-curl and older Chromium (84-128, above) get the page over http. The site is live; it is the desktop browser refusing
-plain http. A TV opens the address Titan registered as given. If Titan's QA opens it in desktop Chrome, the answer is
-that the app needs plain http to reach the computers on the home network (above), and is meant for the TV.
+**The redirect loop (found 2026-12-24).** Titan's QA saw a blank screen on all 21 TVs: the TV's log shows http opened as
+https because of DNS ("Non-Authoritative-Reason: DNS"), the rule sending it back, and ERR_TOO_MANY_REDIRECTS.
+Reproduced in Chromium 122 and 128 here for both TV addresses. The runs above missed it because `EDGE_IP` maps the
+name, which hides DNS records. Fixed by turning Universal SSL off (above): the zone's name servers give no HTTPS record
+any more, and both addresses open in Chromium 84, 112, 122 and 128 over ordinary DNS. After any change to the zone, run
+`python webtv/test/live-address.py <chrome.exe ...>`.
 
 Not checked (no simulator exists): the app on a Titan OS TV: the TV's own MSE latency and decoder, whether the TV's
 browser (Opera-based on 2020-2022) applies any rule beyond stock Chromium's to `ws://` from an http page, the real
@@ -144,11 +149,11 @@ Titan SDK, the on-screen keyboard in the settings' text fields, 4K. These need a
 
 ## Ben's steps
 
-- [ ] Create the Titan OS Partner Portal account (partners.titanos.tv) for Ontiqo; organisation name and VAT/ABN.
+- [x] Create the Titan OS Partner Portal account (partners.titanos.tv) for Ontiqo; organisation name and VAT/ABN.
 - [ ] In the portal, ask for **DevView access** (needed to run the app on a TV before launch).
 - [ ] Ask Titan's app onboarding (apponboarding@titanos.tv) to confirm an **http** app URL is accepted, and whether
       a sample TV can be lent (the FAQ says "depending on the partnership").
-- [ ] Submit the app (Add new app) with the test URL and `assets/`; agree the terms with bd@titanos.tv.
+- [x] Submit the app (2026-12-19; Add new app) with the test URL and `assets/`; agree the terms with bd@titanos.tv.
 - [ ] For a first run on a TV: a Philips TV from 2023 on (or any Titan OS TV) with DevView paired to the account.
 
 Licence: Mozilla Public License 2.0 (../LICENSE); the Omninput name and logo: ../TRADEMARKS.md.
