@@ -50,14 +50,53 @@ do {
 }
 do {
     let d = Device(40_000)
-    let errors = run(Playout(), d, 400) { k in if k == 200 { d.delayUs += 30_000 } }
-    let worst = errors.dropFirst(230).map { abs($0) }.max() ?? 0
-    check(worst < 2_000, "a lasting jump is eased out without gaps (still \(worst) us off)")
+    let errors = run(Playout(), d, 2_000) { k in if k == 200 { d.delayUs += 30_000 } }
+    let worst = errors.dropFirst(1_800).map { abs($0) }.max() ?? 0
+    check(worst < 1_000 && errors.count == 2_000, "a lasting jump is eased out without gaps (still \(worst) us off)")
 }
 do {
     let d = Device(40_000)
     let errors = run(Playout(), d, 900) { k in if k == 100 { d.delayUs += 8_000 } }
     check(errors.dropFirst(700).filter { abs($0) > 2_000 }.isEmpty, "a small steady error is taken out by speed alone")
+}
+
+// The sound stays clean while an error goes: what's left of the worst 10 ms once the best-fitting tone is taken out.
+for hz in [443.0, 9871.0] {
+    let p = Playout(), d = Device(40_000)
+    var heard: [Double] = [], now: Int64 = 0
+    for k in 0..<1_200 {
+        if k == 100 { d.delayUs += 20_000 }
+        let tone = (0..<480).flatMap { i -> [Float] in
+            let v = Float(sin(Double(k * 480 + i) / 48_000 * hz * 2 * .pi) * 0.4)
+            return [v, v]
+        }
+        if let out = p.frame(tone, atUs: Int64(k) * 10_000 + 100_000, landsUs: d.lands(now)) {
+            d.write(silence: out.silence, samples: out.samples.count)
+            for i in 0..<(out.samples.count / 2) { heard.append(Double(out.samples[i * 2])) }
+        }
+        now += 10_000
+        d.tick(10_000)
+    }
+    func rest(_ from: Int, _ f: Double) -> Double {
+        var ss = 0.0, cc = 0.0, sc = 0.0, ys = 0.0, yc = 0.0, yy = 0.0
+        for i in 0..<480 {
+            let a = Double(i) / 48_000 * f * 2 * .pi, s = sin(a), c = cos(a), y = heard[from + i]
+            ss += s * s; cc += c * c; sc += s * c; ys += y * s; yc += y * c; yy += y * y
+        }
+        let det = ss * cc - sc * sc
+        return max(yy - (ys * cc - yc * sc) / det * ys - (yc * ss - ys * sc) / det * yc, 0) / yy
+    }
+    var worst = 0.0
+    for from in stride(from: 960, to: heard.count - 480, by: 480) {
+        var lo = hz * 0.996, hi = hz * 1.004
+        for _ in 0..<24 {
+            let a = lo + (hi - lo) / 3, b = hi - (hi - lo) / 3
+            if rest(from, a) < rest(from, b) { hi = b } else { lo = a }
+        }
+        worst = max(worst, rest(from, lo))
+    }
+    let db = 10 * log10(worst)
+    check(db < -45, "\(Int(hz)) Hz stays clean while 20 ms goes (unwanted sound at \(Int(db)) dB)")
 }
 
 do {

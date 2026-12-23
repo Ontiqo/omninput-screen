@@ -272,9 +272,8 @@ final class ScreenController: GCEventViewController {
         }
         // Checks in the simulator (it draws nothing headless): `-OpenPairing` opens pairing at launch and logs the PIN.
         if CommandLine.arguments.contains("-OpenPairing") { odp_receiver_pairing(receiver, true) }
-        // `-OldSound`: sound played as builds up to 9 did, to compare on a real TV; how it goes is in the check log.
+        // How the sound goes is in the check log.
         if CommandLine.arguments.contains("-OpenPairing") { Sound.report = checkLog }
-        Sound.old = CommandLine.arguments.contains("-OldSound")
         // Captures of the app's own screens: `-OpenSettings` or `-OpenRename` opens that dialog once it has drawn.
         if CommandLine.arguments.contains("-OpenSettings") {
             DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in self?.openSettings() }

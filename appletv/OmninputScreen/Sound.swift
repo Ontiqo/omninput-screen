@@ -5,101 +5,135 @@ import AVFoundation
 
 /// Playing the cast's sound in step with every other screen, the way multi-room speakers do it (the same as
 /// Omninput's native/cast/src/playout.rs and its Mac helper): each 10 ms frame is due at a time on this TV's clock, the player knows when the next
-/// sample it schedules reaches the speaker, and the difference is taken out by playing a touch faster or slower (at
-/// most 0.2%, inaudible), never with gaps. Only a large error (the start, a gap in the network) is fixed at once.
+/// sample it schedules reaches the speaker, and the difference is taken out by playing a touch faster or slower,
+/// changing gradually and by at most 0.3%. Only a large error (the start, a gap in the network) is fixed at once.
 final class Playout {
-    static let resyncUs: Int64 = 15_000
-    /// How large an error is eased out at once (resyncUs in step; more where sound plays as it comes, see Reserve).
-    var resync = Playout.resyncUs
-    static let maxSkew = 0.002
-    static let correctS = 2.0
+    /// The most the speed changes (0.3%), and how fast it gets there, per frame.
+    static let maxSkew = 0.003, slew = 0.000_06
+    /// How much of the error (seconds) goes into the speed, and into the device's rate as learnt, each second.
+    static let pull = 0.4, learn = 0.03
+    /// Errors under this (microseconds) teach the device's rate, taken to be at most this far off.
+    static let learnUs: Int64 = 3_000, maxRate = 0.0015
+    /// Readings the error is taken from: their median, over half a second.
+    static let readings = 51
+    /// Beyond this (microseconds): one short dip instead, at a quiet moment waited for this many frames at most.
+    static let jumpUs: Int64 = 60_000, quietWait = 300
+    /// Input samples each side that an in-between sample is worked out from, and the steps between two samples.
+    static let taps = 16, phases = 256
+
     private var started = false
-    private var err = 0.0
-    private var rate = 0.0
+    private var read: [Int64] = []
     private var frac = 0.0
-    private var prev: (Float, Float) = (0, 0)
-    /// Frames in a row whose error was beyond resyncUs (a single odd reading of the device's position is ignored).
-    private var far = 0
-    /// An error still being eased out (microseconds; positive: late, so frames are shortened).
-    private var ease: Int64 = 0
+    private var before = [Float](repeating: 0, count: 4 * Playout.taps)
+    private var skew = 0.0
+    private var rate = 0.0
+    private var waited = 0
+    private var loud = 0.0
+    /// Sound still to leave out (microseconds), and whether the next frame fades in.
+    private var skip: Int64 = 0
+    private var fadeIn = false
+
+    /// The interpolation filter (a windowed sinc): phases + 1 rows of 2 * taps weights, each adding up to 1.
+    private static let filter: [Float] = {
+        var out: [Float] = []
+        for p in 0...phases {
+            let row = (0..<(2 * taps)).map { k -> Double in
+                let d = Double(k) - Double(taps - 1) - Double(p) / Double(phases)
+                let sinc = abs(d) < 1e-9 ? 1 : sin(.pi * d) / (.pi * d)
+                let w = max(-1, min(d / Double(taps), 1)) * .pi
+                return sinc * (0.42 + 0.5 * cos(w) + 0.08 * cos(2 * w))
+            }
+            let sum = row.reduce(0, +)
+            out += row.map { Float($0 / sum) }
+        }
+        return out
+    }()
 
     /// One frame (interleaved stereo) due at `atUs` (0: as soon as possible), when the next sample would reach the
     /// speaker at `landsUs`. nil: leave it out (too late). Else silence (samples) to put first, and the samples.
     func frame(_ pcm: [Float], atUs: Int64, landsUs: Int64) -> (silence: Int, samples: [Float])? {
         if atUs == 0 { started = true; return (0, resample(pcm, speed: 1)) }
         let e = landsUs - atUs
-        far = started && abs(e) > resync ? far + 1 : 0
-        // Playing: a lasting error is eased out (each frame cross-faded with itself shifted, up to 5 ms a frame),
-        // never a gap or a jump.
-        if started && far >= 5 { far = 0; ease += e }
-        if started && ease != 0 {
-            let step = max(-5_000, min(ease, 5_000))
-            ease -= step
-            err = 0
-            let s = min(Int(abs(step)) * 48 / 1000, pcm.count / 2 - 1)
-            let out = step > 0 ? Playout.shorten(pcm, s) : Playout.lengthen(pcm, s)
-            prev = (pcm[pcm.count - 2], pcm[pcm.count - 1])
-            return (0, out)
-        }
         if !started {
-            far = 0
             if e > 0 { return nil }
-            started = true; err = 0; rate = 0; frac = 0
-            prev = (pcm[pcm.count - 2], pcm[pcm.count - 1])
-            return (Int(-e * 48_000 / 1_000_000), pcm)
+            started = true
+            return (Int(-e * 48_000 / 1_000_000), resample(pcm, speed: 1))
         }
-        err += (Double(max(-Playout.resyncUs, min(e, Playout.resyncUs))) - err) * 0.1
-        let s = err / 1e6
-        // The lasting part builds up only while the speed isn't at its limit (it would carry on past zero).
-        if abs(rate + s / Playout.correctS) < Playout.maxSkew {
-            rate = min(max(rate + s * 0.01 / Playout.correctS, -Playout.maxSkew), Playout.maxSkew)
+        // The rest of a jump: this much sound is left out.
+        let frameUs = Int64(pcm.count / 2) * 1_000_000 / 48_000
+        if skip >= frameUs { skip -= frameUs; return nil }
+        read.append(e)
+        if read.count > Playout.readings { read.removeFirst() }
+        // Too few readings yet to tell an error from a single odd one.
+        let mid = read.count < 5 ? 0 : read.sorted()[read.count / 2]
+
+        let power = pcm.reduce(0.0) { $0 + Double($1 * $1) } / Double(max(pcm.count, 1))
+        loud += (power - loud) * 0.01
+        if abs(mid) > Playout.jumpUs && read.count == Playout.readings {
+            waited += 1
+            if power < loud * 0.05 || waited > Playout.quietWait { return (0, jump(pcm, mid)) }
+        } else {
+            waited = 0
         }
-        return (0, resample(pcm, speed: 1 + min(max(rate + s / Playout.correctS, -Playout.maxSkew), Playout.maxSkew)))
+
+        let s = Double(mid) / 1e6
+        if abs(mid) < Playout.learnUs {
+            rate = max(-Playout.maxRate, min(rate + s * Playout.learn * 0.01, Playout.maxRate))
+        }
+        // Late: play a touch faster (more input per output sample).
+        let want = max(-Playout.maxSkew, min(rate + s * Playout.pull, Playout.maxSkew))
+        skew += max(-Playout.slew, min(want - skew, Playout.slew))
+        var out = resample(pcm, speed: 1 + skew)
+        if fadeIn { fadeIn = false; Playout.fade(&out, rising: true) }
+        return (0, out)
     }
 
-    /// The frame `s` samples shorter, fading from itself into itself `s` samples on.
-    static func shorten(_ pcm: [Float], _ s: Int) -> [Float] {
-        let n = pcm.count / 2, m = n - s
-        var out = [Float](repeating: 0, count: m * 2)
-        for i in 0..<m {
-            let w = Float(i) / Float(max(m, 1))
-            for c in 0..<2 { out[i * 2 + c] = pcm[i * 2 + c] * (1 - w) + pcm[(i + s) * 2 + c] * w }
-        }
+    /// A large error, at once: this frame fades out, then silence (early) or sound left out (late), then a fade in.
+    private func jump(_ pcm: [Float], _ err: Int64) -> [Float] {
+        var out = resample(pcm, speed: 1)
+        Playout.fade(&out, rising: false)
+        if err > 0 { skip = err } else { out += [Float](repeating: 0, count: Int(-err * 48_000 / 1_000_000) * 2) }
+        read = []
+        (waited, skew, fadeIn) = (0, rate, true)
         return out
     }
 
-    /// The frame `s` samples longer, fading from itself into itself `s` samples back.
-    static func lengthen(_ pcm: [Float], _ s: Int) -> [Float] {
-        let n = pcm.count / 2
-        var out = [Float](repeating: 0, count: (n + s) * 2)
-        for i in 0..<(n + s) {
-            for c in 0..<2 {
-                if i < s { out[i * 2 + c] = pcm[i * 2 + c] }
-                else if i < n {
-                    let w = Float(i - s) / Float(max(n - s, 1))
-                    out[i * 2 + c] = pcm[i * 2 + c] * (1 - w) + pcm[(i - s) * 2 + c] * w
-                } else { out[i * 2 + c] = pcm[(i - s) * 2 + c] }
-            }
+    private static func fade(_ out: inout [Float], rising: Bool) {
+        let n = out.count / 2
+        for i in 0..<n {
+            let t = Float(i) / Float(n), w = rising ? t : 1 - t
+            out[i * 2] *= w
+            out[i * 2 + 1] *= w
         }
-        return out
     }
 
+    /// `speed` input samples per output sample, each worked out from the 2 * taps around it.
     private func resample(_ pcm: [Float], speed: Double) -> [Float] {
-        let n = pcm.count / 2
+        let input = before + pcm
+        let n = pcm.count / 2, width = 2 * Playout.taps
         var out: [Float] = []
-        out.reserveCapacity(pcm.count + 4)
-        var pos = frac - 1
-        while pos < Double(n - 1) {
-            let i = Int(pos.rounded(.down)), t = Float(pos - Double(i))
-            for c in 0..<2 {
-                let a = i < 0 ? (c == 0 ? prev.0 : prev.1) : pcm[i * 2 + c]
-                let b = pcm[(i + 1) * 2 + c]
-                out.append(a + (b - a) * t)
+        out.reserveCapacity(pcm.count + 8)
+        var pos = frac
+        input.withUnsafeBufferPointer { x in
+            Playout.filter.withUnsafeBufferPointer { f in
+                while pos < Double(n) {
+                    let i = Int(pos), part = (pos - Double(i)) * Double(Playout.phases)
+                    let row = Int(part), t = Float(part - Double(row))
+                    let a = row * width, b = min(row + 1, Playout.phases) * width
+                    var l: Float = 0, r: Float = 0
+                    for k in 0..<width {
+                        let w = f[a + k] + (f[b + k] - f[a + k]) * t
+                        l += x[(i + k) * 2] * w
+                        r += x[(i + k) * 2 + 1] * w
+                    }
+                    out.append(l)
+                    out.append(r)
+                    pos += speed
+                }
             }
-            pos += speed
         }
-        frac = pos - Double(n - 1)
-        prev = (pcm[pcm.count - 2], pcm[pcm.count - 1])
+        frac = pos - Double(n)
+        before = Array(input[(n * 2)...])
         return out
     }
 }
@@ -182,9 +216,8 @@ final class Sound {
     private var scheduled: Int64 = 0
     private let reserve = Reserve()
     static let timing = SoundTiming()
-    /// Check runs: told every 2 s how the sound goes. `old`: plays as builds up to 9 did, to compare.
+    /// Check runs: told every 2 s how the sound goes.
     static var report: ((String) -> Void)?
-    static var old = false
     private var told: Int64 = 0
     private var seen = (pieces: 0, gaps: 0, eased: 0, least: Int64.max, most: Int64.min)
 
@@ -206,7 +239,7 @@ final class Sound {
         return Int64(engine.outputNode.presentationLatency * 1e6)
         #else
         let (engineS, sessionS) = (engine.outputNode.presentationLatency, AVAudioSession.sharedInstance().outputLatency)
-        return Int64((Sound.old ? engineS + sessionS : max(engineS, sessionS)) * 1e6)
+        return Int64(max(engineS, sessionS) * 1e6)
         #endif
     }
 
@@ -232,16 +265,13 @@ final class Sound {
         seen.pieces += 1
         seen.gaps += next.dry ? 1 : 0
         (seen.least, seen.most) = (min(seen.least, next.ahead), max(seen.most, next.ahead))
-        if Sound.old { return playout.frame(samples, atUs: playAtUs, landsUs: next.at) }
         if playAtUs == 0 {
             if next.dry { reserve.ranDry(nowUs: nowUs(), lateUs: nil) }
-            playout.resync = 60_000
             // Nothing left to play (or the start): the reserve is made again, then this piece.
             let fill = next.ahead <= 0 ? reserve.us : 0
             guard let out = playout.frame(samples, atUs: 1, landsUs: 1 + next.ahead + fill - reserve.us) else { return nil }
             return (out.silence + Int(fill * 48 / 1000), out.samples)
         }
-        playout.resync = Playout.resyncUs
         let before = reserve.later
         if next.dry { reserve.ranDry(nowUs: nowUs(), lateUs: next.at - playAtUs) }
         reserve.played(nowUs: nowUs(), aheadUs: next.ahead)
@@ -260,7 +290,7 @@ final class Sound {
         let s = AVAudioSession.sharedInstance()
         delays += ", session \(Int(s.outputLatency * 1e6)) us, a turn \(Int(s.ioBufferDuration * 1e6)) us, \(Int(s.sampleRate)) Hz"
         #endif
-        report("odp sound \(Sound.old ? "old" : "new") \(playAtUs == 0 ? "as it comes" : "in step"): \(seen.pieces) pieces, \(seen.gaps) gaps, \(seen.eased) eased, ready \(seen.least / 1000)-\(seen.most / 1000) ms, reserve \(reserve.us / 1000), later \(reserve.later / 1000), spare \((reserve.spare ?? 0) / 1000); \(delays)")
+        report("odp sound \(playAtUs == 0 ? "as it comes" : "in step"): \(seen.pieces) pieces, \(seen.gaps) gaps, \(seen.eased) eased, ready \(seen.least / 1000)-\(seen.most / 1000) ms, reserve \(reserve.us / 1000), later \(reserve.later / 1000), spare \((reserve.spare ?? 0) / 1000); \(delays)")
         seen = (0, 0, 0, Int64.max, Int64.min)
     }
 
