@@ -19,17 +19,17 @@ Omninput Screen turns this TV into a screen for the computers on your network th
 On your computer, open Omninput, then Screens, and choose this TV. The first time, type the PIN the TV shows. Your
 computer's screen then shows here, with its sound, and the remote's arrows and OK work it.
 
-- Mirror your screen, extend your desktop onto the TV, or show one window.
-- Two to four computers side by side, each in its own part of the screen. Hold OK to move the remote to the next one.
-- A meeting room's screen: its code always shows, anyone in the room shows their screen with it, and the TV forgets
+• Mirror your screen, extend your desktop onto the TV, or show one window.
+• Two to four computers side by side, each in its own part of the screen. Hold OK to move the remote to the next one.
+• A meeting room's screen: its code always shows, anyone in the room shows their screen with it, and the TV forgets
   them when they stop.
-- Films and shows play in their own streaming app while the computers keep time with them.
-- Game controllers paired with the TV work the computer on screen.
-- Several screens in one room play in step, with one playing the sound.
+• Films and shows play in their own streaming app while the computers keep time with them.
+• Game controllers paired with the TV work the computer on screen.
+• Several screens in one room play in step, with one playing the sound.
 
 The picture and sound go straight from your computers to the TV over your local network.
 
-Omninput runs on Windows, macOS and Linux. Get it at omninput.app.
+Omninput runs on Windows, Mac and Linux. Get it at omninput.app.
 
 **Category**: Tools. **Tags**: Remote desktop, Screen mirroring (as Play offers them).
 
