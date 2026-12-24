@@ -33,7 +33,7 @@ const Ui = (() => {
   }
 
   function drift() {
-    const [dx, dy] = PLACES[Math.floor(Date.now() / 60000) % PLACES.length];
+    const [dx, dy] = PLACES[Math.floor(Date.now() / 300000) % PLACES.length];
     $("drift").style.transform = "translate(" + dx + "px," + dy + "px)";
     $("resting").classList.toggle("dim", Date.now() - quietSince > DIM_AFTER_MS);
   }

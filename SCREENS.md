@@ -12,7 +12,7 @@ Laid out for 1280 x 720 and scaled to the screen (taller screens keep the layout
 | Part | Where | What |
 |---|---|---|
 | Mark | 72, 56, 40 square | Omninput's tile, then **Omninput** (26 px, bold) |
-| Clock | right edge less 72, 60 | HH:MM, 26 px, muted |
+| Clock | right edge less 72, 60 | the time as the device shows it (12 or 24 hours), 26 px, muted |
 | Lead | 72, 196 | "This screen is" (22 px, muted); "Meeting room" on a meeting room's screen |
 | Name | 72, 226 | the screen's name, 84 px bold, smaller until it fits 1136 px |
 | Card 1 | 72, 420, 320 x 220 | **1**, then "On your computer, open **Omninput**, then **Screens**." (20 px) |
@@ -26,6 +26,12 @@ Laid out for 1280 x 720 and scaled to the screen (taller screens keep the layout
 - Colours: background night #0A1016 with a green glow top left and a blue one bottom right; ink #E9F1F5, muted
   #A3B3BD, green #2EE0A4, link #6CC9EA, cards #121C25 at 82% with a #22303B line, 18 px corners.
 - Against burn-in, everything over the background moves a little every five minutes and dims after ten idle minutes.
+
+## While computers show
+
+- One computer has the whole screen. Several share it in a grid, as near square as it can be, filled from the top left.
+- With several, the one the remote's keys and the sound go to has a green #2EE0A4 outline, 3 px in the 1280 x 720
+  layout, inside its tile. OK held moves it to the next.
 
 ## The settings panel
 
@@ -48,7 +54,7 @@ The lines, in this order:
 
 1. **Rename this screen…**: a page "Rename this screen" with the name in a text field (the platform's keyboard, or a
    keyboard plugged in, or letters chosen with the arrows where there is neither); "Press OK to keep the name, Back to
-   leave it."
+   leave it." At most 64 characters. Left empty, the screen has the device's own name again.
 2. **Make this a meeting room's screen** / **Stop being a meeting room's screen**.
 3. The platform's own lines:
    - kiosks: **Network: …** (cable, Wi-Fi "name", not connected; its page lists Wi-Fi networks), and **Video

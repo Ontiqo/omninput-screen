@@ -25,11 +25,11 @@ use std::time::{Duration, Instant};
 /// The resting screen dims after this long with nothing done here (against burn-in; a button brings it back).
 const DIM_AFTER: Duration = Duration::from_secs(600);
 
-/// The resting screen's drift against burn-in: a new place each minute, round a small circle of eight (layout units).
+/// The resting screen's drift against burn-in: a new place every five minutes, round a small circle of eight (layout units).
 fn drift() -> (f32, f32) {
     const PLACES: [(f32, f32); 8] = [(0.0, 0.0), (10.0, 4.0), (14.0, -6.0), (4.0, -12.0), (-8.0, -10.0), (-14.0, 0.0), (-10.0, 10.0), (2.0, 12.0)];
-    let minute = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() / 60).unwrap_or(0);
-    PLACES[(minute % 8) as usize]
+    let turn = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() / 300).unwrap_or(0);
+    PLACES[(turn % 8) as usize]
 }
 
 /// Acting as an original Xbox One (checks on a Series X or a PC): `--as-xbox-one`, or a file named `as-xbox-one` in the

@@ -6,6 +6,9 @@
 // screen and the remote. What differs between the TVs is platform.js's (TvPlatform).
 "use strict";
 
+// build.sh puts the version here (webtv/version.txt).
+const VERSION = "@VERSION@";
+
 (async () => {
   const P = TvPlatform;
   Ui.init();
@@ -103,8 +106,7 @@
   const usage = (e) => (P.usage && P.usage(e)) || Keys.usage(e);
   const holdable = (c) => (c === 13 && (!app.showing() || app.tiles() > 1)) || (isBack(c) && app.showing() && app.room());
   function longPress(c) {
-    // The version as build.sh writes it into webOS's appinfo.json.
-    if (!app.showing()) { if (c === 13) Ui.openSettings({ paired: app.paired(), about: [["Version", "1.0.0"]], at: "room" }); }
+    if (!app.showing()) { if (c === 13) Ui.openSettings({ paired: app.paired(), about: [["Version", VERSION]], at: "room" }); }
     else if (c === 13) app.focusNext();
     else if (isBack(c)) app.endFocused();
   }
@@ -145,8 +147,7 @@
       return;
     }
     if (!app.showing()) {
-      // The version as build.sh writes it into webOS's appinfo.json.
-      if (e.keyCode === 40) Ui.openSettings({ paired: app.paired(), about: [["Version", "1.0.0"]] });
+        if (e.keyCode === 40) Ui.openSettings({ paired: app.paired(), about: [["Version", VERSION]] });
       else if (isBack(e.keyCode)) {
         if (P.confirmExit) asking.open();
         else leave();
@@ -229,7 +230,7 @@
         if (Ui.settingsPoint(e.target)) Ui.settingsKey(13, act);
         return;
       }
-      if (e.target.closest && e.target.closest("#footer")) Ui.openSettings({ paired: app.paired(), about: [["Version", "1.0.0"]] });
+      if (e.target.closest && e.target.closest("#footer")) Ui.openSettings({ paired: app.paired(), about: [["Version", VERSION]] });
       else app.pair();
     });
   }

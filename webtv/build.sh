@@ -20,6 +20,8 @@ here=$(cd "$(dirname "$0")" && pwd)
 odp=${ODP_DIR:-$here/../../odp}
 out=$here/build/app
 what=${1:-all}
+# The version About shows and webOS's appinfo.json carries.
+version=$(tr -d '[:space:]' < "$here/version.txt")
 
 # The page every connect-out TV shares, into $1.
 common() {
@@ -30,6 +32,7 @@ common() {
   for f in screen.js ui.js keys.js sound.js style.css omninput-tile.png; do cp "$here/../tizen/app/$f" "$to/"; done
   cp "$odp/web/page/mse.js" "$to/"
   cp "$here/app/"*.html "$here/app/"*.js "$to/"
+  sed -i.bak "s/@VERSION@/$version/" "$to/main.js" && rm "$to/main.js.bak"
 }
 
 # A TV that runs the app from a web address (Titan OS, VIZIO OS): the page with that TV's platform.js (and head,
@@ -66,10 +69,10 @@ page() {
   cp "$here/app/webostv/webOSTV.js" "$here/app/webostv/LICENSE-2.0.txt" "$out/"
   # LG: its icons (80 and 130 square, solid background as LG's QA asks: ../tools/make-lg-icons.py) and app description.
   cp "$here/assets/icon.png" "$here/assets/largeIcon.png" "$out/"
-  "$python" - "$out" <<'PY'
+  "$python" - "$out" "$version" <<'PY'
 import json, sys
-out = sys.argv[1]
-json.dump({"id": "app.omninput.screen", "version": "1.0.0", "vendor": "Ontiqo", "type": "web", "main": "index.html",
+out, version = sys.argv[1:]
+json.dump({"id": "app.omninput.screen", "version": version, "vendor": "Ontiqo", "type": "web", "main": "index.html",
            "title": "Omninput Screen", "icon": "icon.png", "largeIcon": "largeIcon.png", "bgColor": "#0A1016",
            "resolution": "1920x1080", "disallowScrollingInMainFrame": True,
            # The connection manager's getStatus (the TV's address, to look for computers on its network).

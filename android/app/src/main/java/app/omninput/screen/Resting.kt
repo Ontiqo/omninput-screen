@@ -38,7 +38,7 @@ class Resting(context: Context) : FrameLayout(context) {
     var touch = false
     private val stepTwo = text(22f)
     // The PIN on one line, as large as the card takes.
-    private val pin = text(52f, bold = true, color = GREEN).apply { letterSpacing = 0.04f; isSingleLine = true; visibility = GONE }
+    private val pin = text(56f, bold = true, color = GREEN).apply { letterSpacing = 0.04f; isSingleLine = true; visibility = GONE }
     private val footer = text(18f, color = MUTED)
     private val problem = text(22f, color = Color.rgb(0xFF, 0xB4, 0xA8)).apply { visibility = GONE }
     private var screenName = ""
@@ -106,10 +106,10 @@ class Resting(context: Context) : FrameLayout(context) {
 
     /**
      * Against burn-in (a resting screen can stay up for hours): everything over the background moves to a new place
-     * each minute, round a small circle of eight, and after ten quiet minutes the screen dims, still readable.
+     * every five minutes, round a small circle of eight, and after ten quiet minutes the screen dims, still readable.
      */
     private fun drift() {
-        val (dx, dy) = PLACES[((System.currentTimeMillis() / 60_000) % PLACES.size).toInt()]
+        val (dx, dy) = PLACES[((System.currentTimeMillis() / 300_000) % PLACES.size).toInt()]
         for (i in 0 until childCount) getChildAt(i).apply { translationX = dx * k; translationY = dy * k }
         foreground = if (SystemClock.uptimeMillis() - quietSince > DIM_AFTER_MS) shade else null
     }

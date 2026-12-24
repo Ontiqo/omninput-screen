@@ -31,10 +31,22 @@ const C = {night: '#0A1016', ink: '#E9F1F5', muted: '#A3B3BD', green: '#2EE0A4',
 // The layout is SCREENS.md's 1280 x 720; Vega lays a 1080p screen out in 960 x 540 units.
 const K = Dimensions.get('window').width / 1280;
 const u = (n: number) => n * K;
+// The time as this device shows it (12 or 24 hours).
 const hhmm = () => {
   const d = new Date();
-  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+  try {
+    return d.toLocaleTimeString([], {hour: 'numeric', minute: '2-digit'});
+  } catch {
+    return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+  }
 };
+
+// Against burn-in (SCREENS.md): the resting screen's places, in the 1280 x 720 layout's units, a new one every five
+// minutes, and dimmed after ten idle minutes.
+const PLACES = [[0, 0], [10, 4], [14, -6], [4, -12], [-8, -10], [-14, 0], [-10, 10], [2, 12]];
+const DRIFT_MS = 5 * 60000;
+const DIM_AFTER_MS = 10 * 60000;
+const place = () => Math.floor(Date.now() / DRIFT_MS) % PLACES.length;
 
 function caps() {
   const {width, height} = Dimensions.get('screen');
@@ -70,6 +82,13 @@ export const App = () => {
   const [newName, setNewName] = useState('');
   const [paired, setPaired] = useState(0);
   const [clock, setClock] = useState(hhmm());
+  const [drift, setDrift] = useState(place());
+  const [idle, setIdle] = useState(false);
+  const quietSince = useRef(Date.now());
+  const wake = useCallback(() => {
+    quietSince.current = Date.now();
+    setIdle(false);
+  }, []);
   const renaming = page === 'rename';
 
   const pictures = useRef(new Map<number, Picture>());
@@ -166,6 +185,7 @@ export const App = () => {
           break;
         }
         case 'stopped': {
+          wake();
           const slot = e.slot as number;
           pictures.current.get(slot)?.close();
           pictures.current.delete(slot);
@@ -198,11 +218,15 @@ export const App = () => {
       odp.remove();
       media.remove();
     };
-  }, [focus, readInfo, setRoom]);
+  }, [focus, readInfo, setRoom, wake]);
 
   // The clock on the resting screen.
   useEffect(() => {
-    const t = setInterval(() => setClock(hhmm()), 15000);
+    const t = setInterval(() => {
+      setClock(hhmm());
+      setDrift(place());
+      setIdle(Date.now() - quietSince.current > DIM_AFTER_MS);
+    }, 15000);
     return () => clearInterval(t);
   }, []);
 
@@ -276,6 +300,7 @@ export const App = () => {
   };
 
   useTVEventHandler((evt) => {
+    wake();
     const type = evt.eventType;
     const down = evt.eventKeyAction === 0;
     const up = evt.eventKeyAction === 1;
@@ -394,7 +419,8 @@ export const App = () => {
     );
   }
 
-  const dim = settings ? 0.4 : 1;
+  const dim = settings ? 0.4 : idle ? 0.45 : 1;
+  const [dx, dy] = PLACES[drift];
   const title =
     page === 'about'
       ? 'About this screen'
@@ -411,7 +437,7 @@ export const App = () => {
   const nameSize = Math.max(40, Math.min(84, 1136 / (Math.max(1, name.length) * 0.62)));
   return (
     <View style={styles.rest}>
-      <View style={{opacity: dim, flex: 1}}>
+      <View style={{opacity: dim, flex: 1, transform: [{translateX: u(dx)}, {translateY: u(dy)}]}}>
         <View style={[styles.at, {left: u(72), top: u(56), flexDirection: 'row', alignItems: 'center'}]}>
           <Image source={require('./omninput-tile.png')} style={{width: u(40), height: u(40), borderRadius: u(8)}} />
           <Text style={[styles.bold, {color: C.ink, fontSize: u(26), marginLeft: u(14)}]}>Omninput</Text>
@@ -470,10 +496,11 @@ export const App = () => {
                 style={[styles.line, styles.chosen, {color: C.ink, fontSize: u(24)}]}
                 value={newName}
                 autoFocus
+                maxLength={64}
                 onChangeText={setNewName}
                 onSubmitEditing={() => {
-                  const n = newName.trim();
-                  if (n) OdpReceiver.rename(n);
+                  // Empty: the device's own name again.
+                  OdpReceiver.rename(newName.trim());
                   toMain('rename');
                   readInfo();
                 }}
@@ -498,7 +525,7 @@ export const App = () => {
 const styles = StyleSheet.create({
   stage: {flex: 1, backgroundColor: '#000'},
   tile: {position: 'absolute'},
-  focused: {borderWidth: 2, borderColor: '#4C9BFF'},
+  focused: {borderWidth: u(3), borderColor: C.green},
   video: {flex: 1},
   rest: {flex: 1, backgroundColor: C.night},
   at: {position: 'absolute'},

@@ -340,9 +340,10 @@
       /** A game controller's whole state ({ index, buttons, lt, rt, lx, ly, rx, ry }), as often as it is polled. */
       pad: (p) => core.pad(p),
       rename(name) {
-        name = (name || "").trim();
-        if (!name) return;
-        storage.set("screen.name", name);
+        // Empty: the device's own name again.
+        const typed = (name || "").trim();
+        storage.set("screen.name", typed);
+        name = typed || defaultName;
         ui.name(name);
         core.rename(name);
         screenName = name;

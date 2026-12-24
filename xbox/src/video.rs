@@ -290,8 +290,11 @@ impl Video {
             text("Omninput", 126.0, 59.0, 26.0, true, ink, 0.0, false)?;
             // The time, top right.
             let now = windows::Win32::System::SystemInformation::GetLocalTime();
-            let hour = if now.wHour % 12 == 0 { 12 } else { now.wHour % 12 };
-            text(&format!("{hour}:{:02} {}", now.wMinute, if now.wHour < 12 { "am" } else { "pm" }), 900.0, 62.0, 26.0, false, muted, 308.0, true)?;
+            // As the console shows the time (12 or 24 hours).
+            let mut said = [0u16; 32];
+            let n = windows::Win32::Globalization::GetTimeFormatEx(None, windows::Win32::Globalization::TIME_NOSECONDS, Some(&now), None, Some(&mut said));
+            let said = if n > 1 { String::from_utf16_lossy(&said[..n as usize - 1]) } else { format!("{:02}:{:02}", now.wHour, now.wMinute) };
+            text(&said, 900.0, 62.0, 26.0, false, muted, 308.0, true)?;
             text(if r.room { "Meeting room" } else { "This screen is" }, 72.0, 196.0, 22.0, false, muted, 0.0, false)?;
             // The name as large as fits (Segoe UI Bold: about 0.6 of its size a character), 84 at most.
             let size = (1136.0 / (r.name.chars().count().max(1) as f32 * 0.6)).clamp(40.0, 84.0);
@@ -300,19 +303,19 @@ impl Video {
                 text(p, 72.0, 340.0, 20.0, false, 0xF5C26B, 1136.0, false)?;
             }
             // Two cards for the steps, and one on the right for getting Omninput.
-            card(72.0, 420.0, 300.0, 212.0)?;
+            card(72.0, 420.0, 320.0, 220.0)?;
             text("1", 94.0, 442.0, 34.0, true, green, 0.0, false)?;
-            text("On your computer, open Omninput, then Screens.", 94.0, 490.0, 22.0, false, ink, 256.0, false)?;
-            card(394.0, 420.0, 300.0, 212.0)?;
-            text("2", 416.0, 442.0, 34.0, true, green, 0.0, false)?;
+            text("On your computer, open Omninput, then Screens.", 94.0, 490.0, 22.0, false, ink, 276.0, false)?;
+            card(408.0, 420.0, 320.0, 220.0)?;
+            text("2", 430.0, 442.0, 34.0, true, green, 0.0, false)?;
             match r.pin {
                 Some(pin) => {
-                    text("Type this PIN on the computer:", 416.0, 490.0, 22.0, false, ink, 256.0, false)?;
-                    text(&format!("{} {}", &pin[..pin.len().min(3)], &pin[pin.len().min(3)..]), 416.0, 548.0, 52.0, true, green, 0.0, false)?;
+                    text("Type this PIN on the computer:", 430.0, 490.0, 22.0, false, ink, 276.0, false)?;
+                    text(&format!("{} {}", &pin[..pin.len().min(3)], &pin[pin.len().min(3)..]), 430.0, 546.0, 56.0, true, green, 0.0, false)?;
                 }
-                None => text(&format!("Choose {}. Press A here if it asks for a PIN.", r.name), 416.0, 490.0, 22.0, false, ink, 256.0, false)?,
+                None => text(&format!("Choose {}. Press A here if it asks for a PIN.", r.name), 430.0, 490.0, 22.0, false, ink, 276.0, false)?,
             }
-            card(908.0, 420.0, 300.0, 96.0)?;
+            card(908.0, 420.0, 300.0, 110.0)?;
             text("No Omninput yet?", 930.0, 440.0, 19.0, false, ink, 256.0, false)?;
             text("omninput.app/get", 930.0, 466.0, 19.0, false, link, 256.0, false)?;
             let footer = "Press ▼ for this screen's settings";

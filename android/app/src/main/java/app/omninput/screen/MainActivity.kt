@@ -507,7 +507,7 @@ class MainActivity : Activity(), OdpListener {
                 topMargin = (i / cols) * ch
             }
             t.frame.background = if (n > 1 && t.slot == focused) {
-                android.graphics.drawable.GradientDrawable().apply { setStroke(maxOf(2, (3 * resources.displayMetrics.density).toInt()), Color.rgb(0x15, 0xC9, 0x8F)) }
+                android.graphics.drawable.GradientDrawable().apply { setStroke(maxOf(2, 3 * minOf(sw, sh) / 720), Color.rgb(0x2E, 0xE0, 0xA4)) }
             } else {
                 null
             }

@@ -168,7 +168,7 @@ final class Resting: UIView {
         // place each minute, and after ten quiet minutes the screen dims, still readable.
         // The drift is part of the layout (frames), not a transform on views whose frames the layout sets: that left the
         // mark, placed on its own, up to 16 points off the name beside it.
-        let next = Resting.places[Int(Date().timeIntervalSince1970 / 60) % Resting.places.count]
+        let next = Resting.places[Int(Date().timeIntervalSince1970 / 300) % Resting.places.count]
         if next != drift {
             drift = next
             setNeedsLayout()
@@ -261,7 +261,7 @@ final class Resting: UIView {
             return s
         }()
         for n in numbers { n.font = font(34, .bold) }
-        pin.font = font(52, .bold)
+        pin.font = font(56, .bold)
         pin.numberOfLines = 1
         pin.adjustsFontSizeToFitWidth = true
         let numberH = 44 * k
