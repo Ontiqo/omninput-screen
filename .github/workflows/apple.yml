@@ -1,0 +1,113 @@
+# This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0.
+# If a copy of the MPL was not distributed with this file, You can obtain one at https://mozilla.org/MPL/2.0/.
+# Omninput Screen for Apple TV, iPhone, iPad and Mac, on GitHub's Macs (free for a public repository): the app's own
+# checks and the simulator builds when the Apple app changes, and by hand the builds to release. Those come out
+# unsigned; Ontiqo signs them on its own machine. There are no keys or secrets here, and there must never be.
+#   gh workflow run apple.yml                          builds main with odp's main
+#   gh workflow run apple.yml -f ref=<commit> -f odp_ref=<commit>
+name: apple
+
+on:
+  push:
+    branches: [main]
+    paths: ['appletv/**', '.github/workflows/apple.yml']
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: The commit, tag or branch of this repository to build
+        default: main
+      odp_ref:
+        description: The commit, tag or branch of Ontiqo/odp to build with
+        default: main
+
+permissions:
+  contents: read
+
+concurrency:
+  group: apple-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'push' }}
+
+env:
+  DEVELOPER_DIR: /Applications/Xcode_27.3.app/Contents/Developer
+
+jobs:
+  checks:
+    runs-on: xcode-27
+    timeout-minutes: 45
+    steps:
+      - &screen
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+          path: omninput-screen
+          persist-credentials: false
+      - &odp
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          repository: Ontiqo/odp
+          ref: ${{ inputs.odp_ref || 'main' }}
+          path: odp
+          persist-credentials: false
+      - &rust
+        name: Rust nightly (tvOS and Mac Catalyst build their own standard library)
+        run: rustup toolchain install nightly --profile minimal --component rust-src
+      - name: The app's own checks
+        run: bash omninput-screen/appletv/test.sh
+      - name: Apple TV simulator build
+        run: bash omninput-screen/appletv/build.sh sim
+      - name: iPhone and iPad simulator build
+        run: bash omninput-screen/appletv/build.sh ios-sim
+
+  release:
+    if: github.event_name == 'workflow_dispatch'
+    needs: checks
+    runs-on: xcode-27
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        kind: [device, ios, mac]
+    env:
+      KIND: ${{ matrix.kind }}
+      NO_SIGN: 1
+    steps:
+      - *screen
+      - *odp
+      - *rust
+      - name: Build
+        if: matrix.kind != 'mac'
+        run: bash omninput-screen/appletv/build.sh "$KIND"
+      - name: Build for Apple silicon and Intel, as one app
+        if: matrix.kind == 'mac'
+        run: |
+          set -euo pipefail
+          cd omninput-screen/appletv
+          bin=OmninputScreen.app/Contents/MacOS/OmninputScreen
+          ARCH=x86_64 bash build.sh mac
+          cp "build/mac/$bin" "$RUNNER_TEMP/intel"
+          ARCH=arm64 bash build.sh mac
+          lipo -create "build/mac/$bin" "$RUNNER_TEMP/intel" -output "$RUNNER_TEMP/both"
+          cp "$RUNNER_TEMP/both" "build/mac/$bin"
+          codesign -s - -f --entitlements build/mac/entitlements.plist build/mac/OmninputScreen.app
+      - name: Pack, with what it was built from
+        run: |
+          set -euo pipefail
+          mkdir -p out
+          app=omninput-screen/appletv/build/$KIND/OmninputScreen.app
+          bin=$app/OmninputScreen; [ "$KIND" = mac ] && bin=$app/Contents/MacOS/OmninputScreen
+          ditto -c -k --keepParent "$app" "out/OmninputScreen-$KIND-unsigned.zip"
+          {
+            echo "omninput-screen $(git -C omninput-screen rev-parse HEAD)"
+            echo "odp $(git -C odp rev-parse HEAD)"
+            xcodebuild -version | tr '\n' ' '; echo
+            rustc +nightly --version
+            echo "architectures: $(lipo -archs "$bin")"
+            echo "program sha256: $(shasum -a 256 "$bin" | cut -d' ' -f1)"
+          } | tee "out/built-from-$KIND.txt"
+          (cd out && shasum -a 256 *.zip | tee "sha256-$KIND.txt")
+      - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5
+        with:
+          name: OmninputScreen-${{ matrix.kind }}
+          path: out/
+          if-no-files-found: error
+          retention-days: 14
