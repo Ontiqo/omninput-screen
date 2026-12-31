@@ -199,6 +199,10 @@ Submitted.
 address, not the app; fixed 2026-12-24 (titan/README.md, "The redirect loop"). The app itself is unchanged. The
 issue was marked fixed in the portal the same day, with a comment asking them to test again.
 
+**Titan's question, 2026-12-31:** the testers may not install Omninput on their PCs, and took it for a subscription; the
+finding was open again. Answered 2027-01-01: "Try it without a computer" is in the live app (titan/README.md), and the
+price was explained. Marked fixed again (still Fixed after a reload); waiting for the retest.
+
 **User agent change, 2027 TVs** (Titan's email, 2026-12-24): `CE-HTML`, `SignOn` and `WhaleTV` leave the string. The app
 reads only the brand in brackets; `platform.js` gives "Philips TV" for both of Titan's examples. Nothing to do.
 
