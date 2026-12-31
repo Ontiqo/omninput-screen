@@ -31,7 +31,7 @@
         <div class="card"><div class="n">1</div>On your computer, open <b>Omninput</b>, then <b>Screens</b>.</div>
         <div class="card"><div class="n">2</div><div id="step"></div><div id="pin"></div></div>
       </div>
-      <div class="card" id="get">No Omninput yet?<br><span>omninput.app/get</span></div>
+      <div class="card" id="get">No Omninput yet?<br><span>omninput.app/get</span><div id="tryit"></div></div>
       <div id="footer"></div>
     </div>
     <div id="settings">
@@ -41,6 +41,7 @@
           <div class="item" data-do="rename">Rename this screen…</div>
           <div class="item" data-do="room" id="roomitem">Make this a meeting room's screen</div>
           <div class="item" data-do="addhost" data-hint="192.168.1.20">Add a computer by its address…</div>
+          <div class="item" data-do="sample" id="sampleitem" style="display:none">Try it without a computer</div>
           <div class="item" data-do="forget" id="forgetitem">Forget the computers paired here…</div>
           <div class="item" data-do="about">About this screen</div>
           <div class="item" data-do="close">Close</div>
@@ -72,6 +73,7 @@
 <script src="platform.js"></script>
 <script src="net.js"></script>
 <script src="player.js"></script>
+<script src="sample.js"></script>
 <script src="main.js"></script>
 </body>
 </html>

@@ -40,6 +40,8 @@ site() {
   local to=$dir/build/site
   common "$to"
   cp "$dir/app/"*.js "$to/"
+  # "Try it without a computer", where the TV's app has it.
+  if grep -q '"sample.bin"' "$to/platform.js"; then cp "$here/sample/sample.bin" "$to/"; fi
   "$python" - "$to" "$dir/app/head.html" <<'PY'
 import hashlib, pathlib, re, sys
 to, head = pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2])
@@ -47,6 +49,9 @@ h = lambda f: hashlib.sha256((to / f).read_bytes()).hexdigest()[:10]
 main = (to / "main.js").read_text(encoding="utf-8")
 assert '"core.wasm"' in main
 (to / "main.js").write_text(main.replace('"core.wasm"', '"core.wasm?v=' + h("core.wasm") + '"'), encoding="utf-8", newline="\n")
+platform = (to / "platform.js").read_text(encoding="utf-8")
+if '"sample.bin"' in platform:
+    (to / "platform.js").write_text(platform.replace('"sample.bin"', '"sample.bin?v=' + h("sample.bin") + '"'), encoding="utf-8", newline="\n")
 page = (to / "index.html").read_text(encoding="utf-8")
 extra = head.read_text(encoding="utf-8").strip() if head.exists() else ""
 page = re.sub(r"<!-- LG's webOS library.*?<script src=\"webOSTV.js\"[^\n]*\n", lambda m: extra + "\n" if extra else "", page, flags=re.S)
@@ -56,7 +61,7 @@ page = re.sub(r'((?:src|href)=")([\w.-]+\.(?:js|css|png))(")', lambda m: m.group
 PY
   # For Cloudflare Pages (omninput.tv): the page itself is always asked for again; the files it names carry their
   # hash, so they keep. No Strict-Transport-Security: the site must stay plain http (README).
-  printf '/\n  Cache-Control: no-cache\n/index.html\n  Cache-Control: no-cache\n/*.js\n  Cache-Control: public, max-age=31536000, immutable\n/*.css\n  Cache-Control: public, max-age=31536000, immutable\n/*.wasm\n  Cache-Control: public, max-age=31536000, immutable\n' > "$to/_headers"
+  printf '/\n  Cache-Control: no-cache\n/index.html\n  Cache-Control: no-cache\n/*.js\n  Cache-Control: public, max-age=31536000, immutable\n/*.css\n  Cache-Control: public, max-age=31536000, immutable\n/*.wasm\n  Cache-Control: public, max-age=31536000, immutable\n/*.bin\n  Cache-Control: public, max-age=31536000, immutable\n' > "$to/_headers"
   echo "$name site in $to"
 }
 

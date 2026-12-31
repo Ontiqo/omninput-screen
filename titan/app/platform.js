@@ -6,7 +6,7 @@
 // 2023-2024, 122 from 2025); the Titan SDK (sdk.titanos.tv, loaded by the page when the TV can reach it) gives the
 // remote's Back key for the brand and reads text aloud.
 //
-// TvPlatform = { name, param(k), ip(), backs, exits, exit(), confirmExit, usage(e), ready(), speak(text) }
+// TvPlatform = { name, param(k), ip(), backs, exits, exit(), confirmExit, sample, usage(e), ready(), speak(text) }
 "use strict";
 
 const TvPlatform = (() => {
@@ -34,6 +34,8 @@ const TvPlatform = (() => {
     },
     // Titan's rule: Back on an app's main screen asks before leaving.
     confirmExit: true,
+    // "Try it without a computer": Titan's testers may not install Omninput on their computers.
+    sample: "sample.bin",
     /** Back while a computer shows is Escape there (Philips sends it as Backspace, 8); play/pause is Space. */
     usage(e) {
       if (backs.includes(e.keyCode)) return 0x29;

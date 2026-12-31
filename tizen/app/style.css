@@ -121,6 +121,7 @@ body.showing #resting { display: none; }
 #cards .card + .card { margin-left: 22px; }
 #get { position: absolute; right: 72px; top: 420px; font-size: 19px; }
 #get span { color: var(--link); }
+#tryit:not(:empty) { margin-top: 12px; }
 
 #pin { font-size: 52px; font-weight: 700; color: var(--green); letter-spacing: 0.04em; white-space: nowrap; }
 #pin:empty { display: none; }

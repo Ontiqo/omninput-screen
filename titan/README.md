@@ -38,6 +38,11 @@ dials the computers running Omninput (odp 1.4 Connect-out, TCP 54334), because a
   router address (.1 and .254) of the networks home routers use most (192.168.1, 192.168.0, 192.168.178 for Fritz!Box,
   192.168.68 for Deco, 10.0.0 ...) and looks through the networks that answer; a computer can also be added by its
   address in the settings.
+- **Try it without a computer** (2027-01-01): Right on the resting screen, or the line in the settings, shows a sample
+  computer with sound (`../webtv/app/sample.js`; its pictures from `../webtv/sample/make.py`). Its frames and sound go
+  through the same player as a real computer's, and the arrows, OK and Back work in it. It ends when a computer starts
+  showing or asks for a PIN. Titan's testers may not install Omninput on their computers. A TV's app has it when its
+  `platform.js` names `sample.bin`; VIZIO's and LG's don't.
 - The site's files carry their content's hash in their addresses (`?v=`), so a TV never runs an old file after an
   update.
 
@@ -136,6 +141,9 @@ any more, and both addresses open in Chromium 84, 112, 122 and 128 over ordinary
 Not checked (no simulator exists): the app on a Titan OS TV: the TV's own MSE latency and decoder, whether the TV's
 browser (Opera-based on 2020-2022) applies any rule beyond stock Chromium's to `ws://` from an http page, the real
 Titan SDK, the on-screen keyboard in the settings' text fields, 4K. These need a TV with DevView (Ben's steps).
+
+**What is live (2027-01-01):** the build of 19 December with "Try it without a computer" added. The sound player of 22
+December (`tizen/app/sound.js`) isn't live yet.
 
 ## Submitting
 

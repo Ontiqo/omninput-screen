@@ -32,6 +32,18 @@
   const player = param("nopicture") !== null
     ? Object.assign({}, real, { start: () => true, frame: () => {} })
     : real;
+  // "Try it without a computer" (sample.js), where the TV's app has it (P.sample: the sample's address). It ends when a
+  // computer starts showing here, or asks for a PIN.
+  const sample = P.sample ? Sample.create({ player, sound: Sound, url: P.sample, showing: (on) => { Ui.showing(on); Ui.wake(); },
+    problem: (t) => Ui.problem(t) }) : null;
+  const trying = () => !!sample && sample.on();
+  const screens = !sample ? player : Object.assign({}, player, {
+    start(...a) { sample.stop(); return player.start(...a); },
+  });
+  if (sample) {
+    document.getElementById("sampleitem").style.display = "";
+    document.getElementById("tryit").innerHTML = "Press <b>&#9654;</b> to try it without a computer.";
+  }
   const uhd = screen.width >= 3840;
   const [w, h] = uhd ? [3840, 2160] : [1920, 1080];
   const pads = (() => { try { return typeof navigator.getGamepads === "function" && !!navigator.getGamepads(); } catch (_) { return false; } })();
@@ -51,7 +63,11 @@
       problem(t) { Ui.problem(t); if (t) P.speak(t); },
     });
   }
-  app = Screen.App(await coreExports(), { net, ui, player, sound: Sound, storage: store }, caps, P.name);
+  if (sample) {
+    const shown = ui;
+    ui = Object.assign({}, shown, { pin(p) { if (p) sample.stop(); shown.pin(p); } });
+  }
+  app = Screen.App(await coreExports(), { net, ui, player: screens, sound: Sound, storage: store }, caps, P.name);
   app.start(0);
   // Checks in a browser: ?pair shows a PIN at once (no remote to press OK with).
   if (param("pair") !== null) app.pair();
@@ -108,7 +124,8 @@
     else if (isBack(c)) app.endFocused();
   }
   function act(what, value) {
-    if (what === "rename") app.rename(value);
+    if (what === "sample") sample.start();
+    else if (what === "rename") app.rename(value);
     else if (what === "forget") app.forgetAll();
     else if (what === "room") app.setRoom(!app.room());
     else if (what === "addhost" && value && value.trim()) {
@@ -125,11 +142,21 @@
   document.addEventListener("cursorStateChange", (e) => { cursor = !!(e.detail && e.detail.visibility); });
   const pointerOk = (e) => cursor && e.keyCode === 13 && !Ui.renaming();
 
+  let ended = 0;
   addEventListener("keydown", (e) => {
     Ui.wake();
     if (pointerOk(e)) return;
     if (P.exits.includes(e.keyCode)) { e.preventDefault(); leave(); return; }
     if (asking.isOpen()) { asking.key(isBack(e.keyCode) ? 0 : e.keyCode); e.preventDefault(); return; }
+    if (trying()) {
+      const back = isBack(e.keyCode);
+      if (!back || !e.repeat) sample.key(e.keyCode, back);
+      if (back) ended = e.keyCode;
+      e.preventDefault();
+      return;
+    }
+    // Back still held from ending the sample: that press is used.
+    if (ended && e.repeat && e.keyCode === ended) { e.preventDefault(); return; }
     if (Ui.settingsOpen()) {
       if (Ui.settingsKey(isBack(e.keyCode) ? 10009 : e.keyCode, act)) e.preventDefault();
       return;
@@ -144,7 +171,8 @@
     }
     if (!app.showing()) {
       // The version as build.sh writes it into webOS's appinfo.json.
-      if (e.keyCode === 40) Ui.openSettings({ paired: app.paired(), about: [["Version", "1.0.0"]] });
+      if (sample && e.keyCode === 39) sample.start();
+      else if (e.keyCode === 40) Ui.openSettings({ paired: app.paired(), about: [["Version", "1.0.0"]] });
       else if (isBack(e.keyCode)) {
         if (P.confirmExit) asking.open();
         else leave();
@@ -156,6 +184,7 @@
     if (u) { app.key(u, true, Keys.modifiers(e)); e.preventDefault(); }
   });
   addEventListener("keyup", (e) => {
+    ended = 0;
     if (pointerOk(e) && !(held && held.code === 13)) return;
     if (held && held.code === e.keyCode) {
       const hh = held;
@@ -243,7 +272,11 @@
     };
     requestAnimationFrame(poll);
   }
-  document.addEventListener("visibilitychange", () => (document.hidden ? app.goodbye() : app.announce()));
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden && sample) sample.stop();
+    if (document.hidden) app.goodbye();
+    else app.announce();
+  });
 
   async function coreExports() {
     let instance;

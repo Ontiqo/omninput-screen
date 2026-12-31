@@ -50,7 +50,7 @@ const VIZIO_LIBRARY = `window.__tv = window.__tv || { exits: 0, spoken: [] };
   document.dispatchEvent(new Event("VIZIO_LIBRARY_DID_LOAD"));
   document.dispatchEvent(new Event("VIZIO_TTS_ENABLED"));`;
 
-const types = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".wasm": "application/wasm", ".png": "image/png" };
+const types = { ".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".wasm": "application/wasm", ".png": "image/png", ".bin": "application/octet-stream" };
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const serve = (handler, port) => new Promise((resolve, reject) => {
   const s = http.createServer(handler);
@@ -147,6 +147,40 @@ async function run(chrome) {
     // Read aloud: the PIN, while it showed.
     const spokePin = JSON.parse(spoke || "[]").some((t) => t.replace(/\D/g, "") === pin.replace(" ", ""));
     lines.push(`  ${spokePin ? "pass" : "FAIL"}  TV         the PIN read aloud (${platform === "titan" ? "Titan SDK" : "VIZIO ChromeVox"})`);
+    // "Try it without a computer" (Titan): Right starts it, the arrows, OK and Back work in it, Back at its first screen
+    // ends it; and from the settings too.
+    let tried = true;
+    if (platform === "titan" && h264) {
+      const seen = [];
+      const look = async () => JSON.parse(await evaluate(`(() => { const v = document.getElementById("picture");
+        const c = document.createElement("canvas"); c.width = 64; c.height = 36; const x = c.getContext("2d");
+        let sum = 0; try { x.drawImage(v, 0, 0, 64, 36); for (const b of x.getImageData(0, 0, 64, 36).data) sum = (sum * 31 + b) >>> 0; } catch (_) {}
+        return JSON.stringify({ on: document.body.classList.contains("showing"), t: v.currentTime, w: v.videoWidth, q: v.getVideoPlaybackQuality().droppedVideoFrames, sum }); })()`));
+      await wait(500);
+      await key(39, "ArrowRight");
+      await wait(2500);
+      const a = await look();
+      await wait(1000);
+      const b = await look();
+      for (const [code, name] of [[39, "ArrowRight"], [40, "ArrowDown"], [13, "Enter"]]) { await key(code, name); await wait(700); seen.push(await look()); }
+      await key(8, "Backspace");
+      await wait(700);
+      const back = await look();
+      await key(8, "Backspace");
+      await wait(400);
+      const end = await look();
+      const plays = a.on && a.w === 1920 && Math.abs(b.t - a.t - 1) < 0.25;
+      const moves = seen.every((s) => s.on) && new Set([b.sum].concat(seen.map((s) => s.sum))).size === 4 && back.on && !end.on;
+      for (const [code, name] of [[40, "ArrowDown"], [40, "ArrowDown"], [40, "ArrowDown"], [40, "ArrowDown"], [13, "Enter"]]) await key(code, name);
+      await wait(1500);
+      const again = await look();
+      await key(8, "Backspace");
+      await wait(400);
+      const asked = await evaluate("getComputedStyle(document.getElementById('leave')).display");
+      tried = plays && moves && again.on && !(await look()).on && asked === "none";
+      lines.push(`  ${tried ? "pass" : "FAIL"}  TV         Try it without a computer: plays (${a.w} wide, ${(b.t - a.t).toFixed(2)} s in 1 s, ${b.q} dropped), arrows, OK and Back` +
+        (tried ? "" : " " + JSON.stringify({ a, b, seen, back, end, again, asked })));
+    } else if (platform === "titan") lines.push("  skip  TV         Try it without a computer (no H.264 in this build)");
     // Leaving, at rest.
     await wait(500);
     let left = false;
@@ -168,7 +202,7 @@ async function run(chrome) {
       lines.push(`  ${left ? "pass" : "FAIL"}  TV         Back at rest and Exit leave (VIZIO.exitApplication)`);
     }
     if (errors.length) lines.push("  page errors: " + errors.join(" | "));
-    ok = code === 0 && !errors.length && spokePin && left;
+    ok = code === 0 && !errors.length && spokePin && tried && left;
   } catch (e) {
     lines.push("FAIL " + e.message);
   }
