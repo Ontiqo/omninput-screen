@@ -199,6 +199,11 @@ Submitted.
 address, not the app; fixed 2026-12-24 (titan/README.md, "The redirect loop"). The app itself is unchanged. The
 issue was marked fixed in the portal the same day, with a comment asking them to test again.
 
+**QA report, 2027-01-01:** the app opens, but on all 21 TVs "Try it without a computer" stopped answering the remote: the
+picture had stopped (the TV's player refuses small changes of speed and is slow to jump). Fixed in odp's `web/page/mse.js`
+(f93d848) and live the same day, with `sound.js` left as it was. Both issues marked fixed, with comments. Waiting for
+their retest; not yet seen on a Titan OS TV.
+
 **Titan's question, 2026-12-31:** the testers may not install Omninput on their PCs, and took it for a subscription; the
 finding was open again. Answered 2027-01-01: "Try it without a computer" is in the live app (titan/README.md), and the
 price was explained. Marked fixed again (still Fixed after a reload); waiting for the retest.
