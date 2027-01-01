@@ -165,3 +165,6 @@ December (`tizen/app/sound.js`) isn't live yet.
 - [ ] For a first run on a TV: a Philips TV from 2023 on (or any Titan OS TV) with DevView paired to the account.
 
 Licence: Mozilla Public License 2.0 (../LICENSE); the Omninput name and logo: ../TRADEMARKS.md.
+
+`SLOW_TV=600 node ../webtv/test/hosted.js titan build/site` runs the page against a player like a 2025 Philips's: it refuses
+speeds near 1 and takes that many milliseconds over each jump (Titan's testers, 1 January 2027: the picture stopped for good).

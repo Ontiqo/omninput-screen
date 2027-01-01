@@ -45,6 +45,20 @@ const TITAN_STANDIN = `window.__tv = { exits: 0, spoken: [] };
   window.SmartTvA_API = { exit() { window.__tv.exits++; } };
   window.TitanSDK = { deviceInfo: { getKeyCodes: async () => ({ BACK: { keyCode: 8 } }), getDeviceInfo: async () => ({ Channel: { brand: "Philips" } }) },
     accessibility: { isTTSSupported: async () => true, startSpeaking(t) { window.__tv.spoken.push(t); }, stopSpeaking() {} } };`;
+// SLOW_TV=<ms>: a player like a 2025 Philips's, which refuses speeds near 1 and takes that long over each jump, starting
+// again at every new one (Titan's testers saw the picture stop for good, 1 January 2027).
+const SLOW_TV = Number(process.env.SLOW_TV || 0);
+const slowPlayer = `(() => { const P = HTMLMediaElement.prototype, d = (n) => Object.getOwnPropertyDescriptor(P, n);
+  const time = d("currentTime"), rate = d("playbackRate"), seeking = d("seeking"), ready = d("readyState"), play = P.play;
+  Object.defineProperty(P, "playbackRate", { get() { return rate.get.call(this); }, set(r) {
+    if (r !== 1) throw new DOMException("The provided playback rate (" + r + ") is not in the supported playback range.", "NotSupportedError"); rate.set.call(this, r); } });
+  Object.defineProperty(P, "currentTime", { get() { return this.__to ? this.__to[0] : time.get.call(this); }, set(t) {
+    if (this.__to) clearTimeout(this.__to[1]);
+    this.pause(); window.__jumps = (window.__jumps || 0) + 1;
+    this.__to = [t, setTimeout(() => { this.__to = null; time.set.call(this, t); play.call(this).catch(() => {}); }, ${SLOW_TV})]; } });
+  Object.defineProperty(P, "seeking", { get() { return !!this.__to || seeking.get.call(this); } });
+  Object.defineProperty(P, "readyState", { get() { return this.__to ? 1 : ready.get.call(this); } });
+  P.play = function () { return this.__to ? Promise.resolve() : play.call(this); }; })();`;
 const VIZIO_LIBRARY = `window.__tv = window.__tv || { exits: 0, spoken: [] };
   window.VIZIO = { exitApplication() { window.__tv.exits++; }, Chromevox: { play(t) { window.__tv.spoken.push(t); } } };
   document.dispatchEvent(new Event("VIZIO_LIBRARY_DID_LOAD"));
@@ -126,6 +140,7 @@ async function run(chrome) {
     await send("Network.enable");
     await send("Network.setUserAgentOverride", { userAgent: UA[platform](full) });
     if (platform === "titan") await send("Page.addScriptToEvaluateOnNewDocument", { source: TITAN_STANDIN });
+    if (SLOW_TV) await send("Page.addScriptToEvaluateOnNewDocument", { source: slowPlayer });
     const query = `?pair&noscan&computer=127.0.0.1:${odpPort}` + (h264 ? "" : "&nopicture");
     await send("Page.navigate", { url: remote ? remote.origin + remote.pathname + query : `http://tv.example:${web}/${query}` });
     let pin = "";
@@ -162,9 +177,9 @@ async function run(chrome) {
       const a = await look();
       await wait(1000);
       const b = await look();
-      for (const [code, name] of [[39, "ArrowRight"], [40, "ArrowDown"], [13, "Enter"]]) { await key(code, name); await wait(700); seen.push(await look()); }
+      for (const [code, name] of [[39, "ArrowRight"], [40, "ArrowDown"], [13, "Enter"]]) { await key(code, name); await wait(700 + 2 * SLOW_TV); seen.push(await look()); }
       await key(8, "Backspace");
-      await wait(700);
+      await wait(700 + 2 * SLOW_TV);
       const back = await look();
       await key(8, "Backspace");
       await wait(400);
